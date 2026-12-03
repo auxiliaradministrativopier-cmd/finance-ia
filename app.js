@@ -67,7 +67,7 @@ async function acao(nome, extra, msgPadrao) {
   ocupado++; $('carregando').hidden = false;
   try {
     const r = await api(nome, extra);
-    if (r.dados) { S.dados = r.dados; renderTudo(); }
+    if (r.dados) { S.dados = normalizar(r.dados); renderTudo(); }
     toast(r.msg || msgPadrao || 'Feito.');
     return r;
   } catch (e) { toast(e.message, true); throw e; }
@@ -79,6 +79,8 @@ function toast(msg, erro) {
   clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, erro ? 6000 : 3000);
 }
 
+function normalizar(d) { if (d) { d.provisionamentos = d.provisionamentos || []; d.receber = d.receber || []; d.receitas = d.receitas || []; } return d; }
+
 // ---------------------------------------------------------------- sessão
 const guardar = () => { try { localStorage.setItem(CHAVE_SESSAO, JSON.stringify({ token: S.token, nome: S.nome })); } catch (e) {} };
 const lerGuardada = () => { try { return JSON.parse(localStorage.getItem(CHAVE_SESSAO) || 'null'); } catch (e) { return null; } };
@@ -88,8 +90,7 @@ function sairLocal() {
   $('tela-app').hidden = true; $('tela-login').hidden = false;
 }
 function abrirApp(r) {
-  S.nome = r.nome || ''; S.dados = r.dados;
-  if (S.dados && !S.dados.provisionamentos) S.dados.provisionamentos = [];
+  S.nome = r.nome || ''; S.dados = normalizar(r.dados);
   $('tela-login').hidden = true; $('tela-app').hidden = false;
   $('aviso-senha').hidden = !r.senhaProvisoria;
   renderTudo();
@@ -110,7 +111,7 @@ $('form-login').addEventListener('submit', async (ev) => {
 $('btn-sair').addEventListener('click', () => { if (S.token) api('sair').catch(() => {}); sairLocal(); });
 $('btn-atualizar').addEventListener('click', async () => {
   $('carregando').hidden = false;
-  try { const r = await api('dados'); S.dados = r.dados; renderTudo(); toast('Dados atualizados.'); }
+  try { const r = await api('dados'); S.dados = normalizar(r.dados); renderTudo(); toast('Dados atualizados.'); }
   catch (e) { toast(e.message, true); } finally { $('carregando').hidden = true; }
 });
 
@@ -299,7 +300,7 @@ function renderTudo() {
   sel.innerHTML = op.map(([v, t]) => '<option value="' + esc(v) + '">' + esc(t) + '</option>').join('');
   sel.value = S.periodo;
   C = calcular();
-  renderPainel(); renderContas(); renderGastos(); renderDre(); renderFluxo(); renderDividas(); renderLancamentos(); renderConfig(); renderProvisao();
+  renderPainel(); renderContas(); renderGastos(); renderDre(); renderFluxo(); renderDividas(); renderLancamentos(); renderConfig(); renderProvisao(); renderReceber();
   desenharGraficos();
 }
 function desenharGraficos() {
@@ -334,6 +335,8 @@ function renderPainel() {
     kpi('Renda de clientes e extras', F.pct(C.autonoma) + '%', 'Parte da renda que não vem do salário'),
     kpi('Dívidas com desconto', F.brl(C.dividas.desconto), 'Equivale a ' + F.pct(mesesDiv) + ' meses de renda média', 'atencao'),
     kpi('Guardado na reserva', F.brl(R.reserva), 'Fundo de reserva no período'),
+    (() => { const ab = S.dados.receber.filter((x) => x.status === 'A receber'), atr = ab.filter((x) => x.vencimento < hoje());
+      return kpi('A receber em aberto', F.brl(r2(ab.reduce((s, x) => s + Number(x.valor), 0))), atr.length ? atr.length + ' atrasado' + (atr.length > 1 ? 's' : '') + ': ' + F.brl(r2(atr.reduce((s, x) => s + Number(x.valor), 0))) : 'Nada atrasado', atr.length ? 'atencao' : 'pos'); })(),
   ].join('');
 }
 
@@ -368,11 +371,6 @@ function renderContas() {
   $('conta-sel').value = S.contaSel;
   $('conta-categoria').innerHTML = '<option value=""></option>' + CATEGORIAS.despesa.concat(['Reserva / investimento']).map((c) => '<option>' + esc(c) + '</option>').join('');
   preencherConta();
-
-  // receitas previstas
-  const rec = S.dados.receitas.filter((r) => r.mes >= somaMes(h, -1)).sort((a, b) => (a.mes < b.mes ? -1 : 1));
-  $('t-receitas').tBodies[0].innerHTML = rec.length ? rec.map((r) => '<tr><td>' + esc(F.mesLongo(r.mes)) + '</td><td>' + esc(r.descricao) + '</td><td class="r">' + esc(F.brl(r.valor)) +
-    '</td><td class="r"><button class="mini-btn" data-rec-excluir="' + esc(r.id) + '">excluir</button></td></tr>').join('') : '<tr><td colspan="4" class="vazio">Nenhuma receita prevista.</td></tr>';
 }
 function preencherConta() {
   const c = S.dados.contas.find((x) => x.id === S.contaSel);
@@ -403,15 +401,63 @@ $('conta-excluir').addEventListener('click', () => {
   if (!confirm('Remover a conta "' + c.nome + '"? Os pagamentos já marcados continuam na planilha.')) return;
   acao('contaExcluir', { id: c.id }).then(() => { S.contaSel = ''; preencherConta(); }).catch(() => {});
 });
-$('form-receita').addEventListener('submit', (e) => {
+// ---------------------------------------------------------------- contas a receber
+const REC = { filtro: 'abertos', edit: '' };
+function renderReceber() {
+  const L = S.dados.receber, h = hoje();
+  const meses = Array.from(new Set(L.map((x) => x.mes).filter(Boolean))).sort();
+  const op = [['abertos', 'Em aberto (todos)'], ['atrasados', 'Atrasados'], ['todos', 'Tudo']].concat(meses.slice().reverse().map((m) => ['m' + m, F.mesLongo(m)]));
+  if (!op.some(([v]) => v === REC.filtro)) REC.filtro = 'abertos';
+  $('receber-filtro').innerHTML = op.map(([v, t]) => '<option value="' + esc(v) + '">' + esc(t) + '</option>').join('');
+  $('receber-filtro').value = REC.filtro;
+  const abertos = L.filter((x) => x.status === 'A receber'), atr = abertos.filter((x) => x.vencimento < h);
+  const mesAtual = h.slice(0, 7), doMes = L.filter((x) => x.mes === mesAtual && x.status !== 'Cancelado');
+  const soma = (a) => r2(a.reduce((s, x) => s + Number(x.valor), 0));
+  $('receber-resumo').innerHTML =
+    '<div><div class="rotulo">Em aberto</div><div class="valor">' + esc(F.brl(soma(abertos))) + '</div></div>' +
+    '<div><div class="rotulo">Atrasados</div><div class="valor ' + (atr.length ? 'neg' : 'pos') + '">' + esc(F.brl(soma(atr))) + (atr.length ? ' · ' + atr.length : '') + '</div></div>' +
+    '<div><div class="rotulo">Previsto em ' + esc(F.mesLongo(mesAtual).split(' de ')[0]) + '</div><div class="valor">' + esc(F.brl(soma(doMes))) + '</div></div>' +
+    '<div><div class="rotulo">Recebido em ' + esc(F.mesLongo(mesAtual).split(' de ')[0]) + '</div><div class="valor pos">' + esc(F.brl(soma(doMes.filter((x) => x.status === 'Recebido')))) + '</div></div>';
+  const f = REC.filtro;
+  const lista = L.filter((x) => f === 'todos' || (f === 'abertos' ? x.status === 'A receber' : f === 'atrasados' ? x.status === 'A receber' && x.vencimento < h : x.mes === f.slice(1)))
+    .sort((a, b) => (a.vencimento < b.vencimento ? -1 : a.vencimento > b.vencimento ? 1 : 0));
+  $('t-receber').tBodies[0].innerHTML = lista.length ? lista.map((x) => {
+    const d = diasAte(x.vencimento);
+    const [sit, cls] = x.status === 'Recebido' ? ['Recebido' + (x.recebidoEm ? ' em ' + F.dm(x.recebidoEm) : ''), 'ok'] : x.status === 'Cancelado' ? ['Cancelado', ''] :
+      d < 0 ? ['Atrasado há ' + -d + (d === -1 ? ' dia' : ' dias'), 'ruim'] : d === 0 ? ['Vence hoje', 'atencao'] : d <= 5 ? ['Vence em ' + d + (d === 1 ? ' dia' : ' dias'), 'atencao'] : ['A vencer', ''];
+    return '<tr data-receber="' + esc(x.id) + '" class="' + (x.status !== 'A receber' ? 'pago' : '') + '"><td>' + esc(F.data(x.vencimento)) + '</td><td class="nome">' + esc(x.cliente) + '</td><td>' + esc(x.descricao) + '</td><td class="r">' + esc(F.brl(x.valor)) +
+      '</td><td><select data-receber-status="' + esc(x.id) + '" aria-label="Status">' + ['A receber', 'Recebido', 'Cancelado'].map((st) => '<option' + (st === x.status ? ' selected' : '') + '>' + st + '</option>').join('') + '</select></td><td><span class="chip ' + cls + '">' + esc(sit) + '</span></td></tr>';
+  }).join('') : '<tr><td colspan="6" class="vazio">Nada aqui.</td></tr>';
+  $('lista-clientes').innerHTML = Array.from(new Set(L.map((x) => x.cliente))).sort().map((c) => '<option value="' + esc(c) + '">').join('');
+  if (!$('rec-cat').options.length) { $('rec-cat').innerHTML = CATEGORIAS.receita.map((c) => '<option>' + esc(c) + '</option>').join(''); $('rec-cat').value = 'Clientes e serviços'; }
+  if (!REC.edit && !$('rec-venc').value) $('rec-venc').value = h;
+}
+function editarReceber(id) {
+  const x = S.dados.receber.find((r) => r.id === id);
+  REC.edit = x ? id : '';
+  $('rec-titulo').textContent = x ? 'Editar valor a receber' : 'Novo valor a receber';
+  $('rec-salvar').textContent = x ? 'Salvar alterações' : 'Incluir';
+  $('rec-cancelar').hidden = !x; $('rec-excluir').hidden = !x; $('rec-repetir-campo').hidden = !!x;
+  $('rec-cliente').value = x ? x.cliente : ''; $('rec-desc').value = x ? x.descricao : '';
+  $('rec-cat').value = x ? (x.categoria || 'Clientes e serviços') : 'Clientes e serviços';
+  $('rec-valor').value = x ? F.num2(x.valor) : ''; $('rec-venc').value = x ? x.vencimento : hoje();
+  $('rec-status').value = x ? x.status : 'A receber'; $('rec-repetir').value = 1;
+  if (x) $('form-receber').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('receber-filtro').addEventListener('change', (e) => { REC.filtro = e.target.value; renderReceber(); });
+$('t-receber').addEventListener('change', (e) => {
+  const s = e.target.closest('[data-receber-status]'); if (!s) return;
+  acao('receberStatus', { id: s.dataset.receberStatus, status: s.value }).catch(() => renderReceber());
+});
+$('t-receber').addEventListener('click', (e) => { if (e.target.closest('select')) return; const tr = e.target.closest('[data-receber]'); if (tr) editarReceber(tr.dataset.receber); });
+$('rec-cancelar').addEventListener('click', () => editarReceber(''));
+$('rec-excluir').addEventListener('click', () => { if (REC.edit && confirm('Excluir este valor a receber?')) acao('receberExcluir', { id: REC.edit }).then(() => editarReceber('')).catch(() => {}); });
+$('form-receber').addEventListener('submit', (e) => {
   e.preventDefault();
   const valor = numBr($('rec-valor').value);
   if (isNaN(valor) || !valor) return toast('Valor inválido.', true);
-  acao('receitaSalvar', { item: { mes: $('rec-mes').value, descricao: $('rec-desc').value, valor } }).then(() => { $('rec-desc').value = ''; $('rec-valor').value = ''; }).catch(() => {});
-});
-$('t-receitas').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-rec-excluir]'); if (!b) return;
-  if (confirm('Excluir esta receita prevista?')) acao('receitaExcluir', { id: b.dataset.recExcluir }).catch(() => {});
+  acao('receberSalvar', { item: { id: REC.edit, cliente: $('rec-cliente').value, descricao: $('rec-desc').value, categoria: $('rec-cat').value, valor, vencimento: $('rec-venc').value, status: $('rec-status').value }, repetir: $('rec-repetir').value })
+    .then(() => editarReceber('')).catch(() => {});
 });
 
 // ---------------------------------------------------------------- gastos
@@ -451,7 +497,7 @@ function renderFluxo() {
   const h = hoje().slice(0, 7);
   $('t-previsao').tBodies[0].innerHTML = [0, 1, 2, 3].map((k) => {
     const m = somaMes(h, k);
-    const rec = r2(S.dados.receitas.filter((r) => r.mes === m).reduce((s, r) => s + r.valor, 0));
+    const rec = r2(S.dados.receber.filter((r) => r.mes === m && r.status !== 'Cancelado').reduce((s, r) => s + Number(r.valor), 0));
     const ct = totalMes(m).total, sobra = r2(rec - ct);
     return '<tr><td>' + esc(F.mesLongo(m)) + '</td><td class="r">' + (rec ? esc(F.brl(rec)) : '<span class="muted">não informada</span>') + '</td><td class="r">' + esc(F.brl(ct)) +
       '</td><td class="r ' + (rec ? (sobra >= 0 ? 'pos' : 'neg') : '') + '">' + (rec ? esc(F.sinal(sobra)) : '—') + '</td></tr>';
@@ -736,9 +782,14 @@ $('prov-contas').addEventListener('click', () => {
     const k = pk(tipo, cat, m); somaMes[k] = (somaMes[k] || 0) + (Number(x.conta.valor) || 0);
   }));
   Object.entries(somaMes).forEach(([k, v]) => { if (v) { PROV.valores[k] = r2(v); n++; } });
-  mesesDoAno(PROV.ano).forEach((m) => S.dados.receitas.filter((r) => r.mes === m).forEach((r) => { const k = pk('Receita', /sal[aá]rio|13/i.test(r.descricao) ? 'Salário' : 'Outras entradas', m); PROV.valores[k] = r2((PROV.valores[k] || 0) + Number(r.valor)); n++; }));
+  const recMes = {};
+  mesesDoAno(PROV.ano).forEach((m) => S.dados.receber.filter((r) => r.mes === m && r.status !== 'Cancelado').forEach((r) => {
+    const cat = CATEGORIAS.receita.includes(r.categoria) ? r.categoria : 'Outras entradas', k = pk('Receita', cat, m);
+    recMes[k] = r2((recMes[k] || 0) + Number(r.valor));
+  }));
+  Object.entries(recMes).forEach(([k, v]) => { PROV.valores[k] = v; n++; });
   PROV.sujo = true; desenharProv();
-  toast(n ? n + ' células preenchidas com as contas e receitas cadastradas. Ajuste e salve.' : 'Nenhuma conta ou receita cadastrada para ' + PROV.ano + '.', !n);
+  toast(n ? n + ' células preenchidas com as contas a pagar e a receber cadastradas. Ajuste e salve.' : 'Nenhuma conta a pagar ou a receber cadastrada para ' + PROV.ano + '.', !n);
 });
 $('prov-limpar').addEventListener('click', () => {
   if (!confirm('Apagar todos os valores de ' + PROV.ano + ' da tela? Só vale depois de clicar em Salvar.')) return;

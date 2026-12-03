@@ -3,7 +3,7 @@
 App para controlar as finanças pessoais: contas a pagar com vencimento, análise de gastos, DRE mensal, fluxo de caixa, painel de indicadores, dívidas e lançamentos. Funciona no computador e no celular (pode ser instalado como app).
 
 - **Site:** publicado pelo GitHub Pages a partir deste repositório.
-- **Dados:** ficam na planilha do Google "Finanças Pessoais" (abas Lancamentos, Contas, Pagamentos, Dividas, Receitas previstas, Provisionamentos, Config e Usuarios; a aba Provisionamentos é criada sozinha no primeiro uso).
+- **Dados:** ficam na planilha do Google "Finanças Pessoais" (abas Lancamentos, Contas, Pagamentos, Dividas, Receitas previstas, A receber, Provisionamentos, Config e Usuarios; as abas novas são criadas sozinhas no primeiro uso. A aba Receitas previstas, das versões antigas, não é mais usada).
 - **Ligação entre os dois:** o código em `apps-script/Codigo.gs`, instalado na planilha em Extensões → Apps Script.
 
 Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
@@ -31,7 +31,8 @@ Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
 ## Telas
 
 - **Painel:** resultado, taxa de poupança, renda e gasto médios, contas do próximo mês, peso da renda de clientes, dívidas e reserva, e o gráfico de entradas e saídas por mês.
-- **Contas a pagar:** contas de cada mês com vencimento, parcela e situação (vencida, vence hoje, vence em X dias). Marque como paga na caixa. Embaixo, o cadastro de contas (fixas ou parceladas) e as receitas previstas.
+- **Contas a pagar:** contas de cada mês com vencimento, parcela e situação (vencida, vence hoje, vence em X dias). Marque como paga na caixa. Embaixo, o cadastro de contas (fixas ou parceladas).
+- **A receber:** salário, clientes e outros valores esperados, com vencimento e status (A receber, Recebido, Cancelado). Dá para repetir um valor por vários meses. Os atrasados entram no e-mail de lembrete e no Painel.
 - **Gastos:** gastos por grupo e categoria, mapa de calor por mês e os 10 maiores gastos.
 - **DRE:** receitas, repasses a prestadores, receita líquida, despesas por grupo, resultado e margem, mês a mês.
 - **Fluxo de caixa:** resultado de cada mês, saldo acumulado e previsão dos próximos meses (receitas previstas menos contas).
@@ -55,7 +56,7 @@ O valor fica com sinal: entradas positivas, saídas negativas.
 
 ## Lembretes por e-mail
 
-Todo dia, no horário escolhido em Configurações, o Apps Script confere as contas do mês passado, do mês atual e do próximo. Se houver alguma vencida ou vencendo dentro da antecedência escolhida e ainda não marcada como paga, ele manda um e-mail (pela sua conta Google) para o endereço cadastrado. Nos dias sem nada a vencer, não manda nada. O botão **Enviar lembrete agora** testa na hora.
+Todo dia, no horário escolhido em Configurações, o Apps Script confere as contas do mês passado, do mês atual e do próximo. Se houver alguma vencida ou vencendo dentro da antecedência escolhida e ainda não marcada como paga, ou algum valor a receber atrasado ou vencendo, ele manda um e-mail (pela sua conta Google) para o endereço cadastrado. Nos dias sem nada a vencer, não manda nada. O botão **Enviar lembrete agora** testa na hora.
 
 ## Segurança
 

@@ -16,7 +16,7 @@
  *   Assim o link do App da Web continua o mesmo.
  */
 
-const VERSAO = '2026-12-02 Finanças Pessoais 1.1 — importar extrato e provisionamentos';
+const VERSAO = '2026-12-02 Finanças Pessoais 1.2 — contas a receber';
 const TZ = 'America/Sao_Paulo';
 
 const SEG = {
@@ -35,6 +35,7 @@ const ABAS = {
   pag: { nome: 'Pagamentos', cols: [['id', 'ID'], ['mes', 'Mês'], ['conta', 'Conta'], ['valor', 'Valor pago'], ['pagoEm', 'Pago em']], num: ['valor'] },
   div: { nome: 'Dividas', cols: [['id', 'ID'], ['credor', 'Credor'], ['cobranca', 'Empresa de cobrança'], ['situacao', 'Situação'], ['valorOriginal', 'Valor original'], ['valorDesconto', 'Valor com desconto'], ['descontoPct', 'Desconto (%)'], ['pagamento', 'Forma de pagamento'], ['status', 'Status']], num: ['valorOriginal', 'valorDesconto', 'descontoPct'] },
   rec: { nome: 'Receitas previstas', cols: [['id', 'ID'], ['mes', 'Mês'], ['descricao', 'Descrição'], ['valor', 'Valor']], num: ['valor'] },
+  receber: { nome: 'A receber', cols: [['id', 'ID'], ['vencimento', 'Vencimento'], ['mes', 'Mês'], ['cliente', 'Cliente / origem'], ['descricao', 'Descrição'], ['categoria', 'Categoria'], ['valor', 'Valor'], ['status', 'Status'], ['recebidoEm', 'Recebido em']], num: ['valor'] },
   prov: { nome: 'Provisionamentos', cols: [['id', 'ID'], ['mes', 'Mês'], ['tipo', 'Tipo'], ['categoria', 'Categoria'], ['valor', 'Valor']], num: ['valor'] },
   cfg: { nome: 'Config', cols: [['chave', 'Chave'], ['valor', 'Valor']], num: [] },
   usu: { nome: 'Usuarios', cols: [['usuario', 'Usuário'], ['nome', 'Nome'], ['senha', 'Senha'], ['ativo', 'Ativo'], ['provisoria', 'Senha provisória']], num: [] }
@@ -82,6 +83,9 @@ function doPost(e) {
     let msg = '';
     switch (req.acao) {
       case 'lancSalvar': msg = lancSalvar(req.item || {}); break;
+      case 'receberSalvar': msg = receberSalvar(req.item || {}, req.repetir); break;
+      case 'receberExcluir': msg = excluir('receber', req.id, 'Recebimento excluído.'); break;
+      case 'receberStatus': msg = receberStatus(req); break;
       case 'lancImportar': msg = lancImportar(req.itens); break;
       case 'provSalvarAno': msg = provSalvarAno(req); break;
       case 'lancExcluir': msg = excluir('lanc', req.id, 'Lançamento excluído.'); break;
@@ -157,6 +161,7 @@ function linhas(chave) {
       let v = r[A.idx[c[0]]];
       if (A.t.num.indexOf(c[0]) >= 0) v = numero(v);
       else if (v instanceof Date) v = (c[0] === 'mes' || c[0] === 'inicio') ? mesIso(v) : dataIso(v);
+      else if (c[0] === 'vencimento' || c[0] === 'recebidoEm' || c[0] === 'data') v = dataIso(v) || String(v == null ? '' : v).trim();
       else v = String(v == null ? '' : v).trim();
       o[c[0]] = v;
     });
@@ -175,7 +180,7 @@ function gravar(chave, obj, row) {
   const r = row || A.sh.getLastRow() + 1;
   const rng = A.sh.getRange(r, 1, 1, A.largura);
   // datas e meses ficam como texto, para não mudarem com o fuso
-  ['data', 'mes', 'inicio', 'id', 'conta'].forEach(k => { if (A.idx[k] >= 0) A.sh.getRange(r, A.idx[k] + 1).setNumberFormat('@'); });
+  ['data', 'mes', 'inicio', 'id', 'conta', 'vencimento', 'recebidoEm'].forEach(k => { if (A.idx[k] >= 0) A.sh.getRange(r, A.idx[k] + 1).setNumberFormat('@'); });
   rng.setValues([linha]);
   return r;
 }
@@ -196,6 +201,7 @@ function dados() {
     dividas: linhas('div').map(semRow),
     receitas: linhas('rec').map(semRow),
     provisionamentos: linhas('prov').map(semRow),
+    receber: linhas('receber').map(semRow),
     config: { email_lembrete: cfg.email_lembrete, antecedencia_dias: cfg.antecedencia_dias, lembrete_ativo: cfg.lembrete_ativo, hora_lembrete: cfg.hora_lembrete },
     hoje: hojeIso(),
     versao: VERSAO
@@ -290,6 +296,43 @@ function provSalvarAno(r) {
     A.sh.getRange(2, 1, todos.length, A.largura).setValues(matriz);
   }
   return 'Provisionamento de ' + ano + ' salvo (' + novos.length + ' valores).';
+}
+
+// ---------------------------------------------------------------- contas a receber
+const STATUS_RECEBER = ['A receber', 'Recebido', 'Cancelado'];
+function receberSalvar(v, repetir) {
+  const venc = dataIso(v.vencimento);
+  const cliente = texto(v.cliente, 80), descricao = texto(v.descricao, 120), categoria = texto(v.categoria, 60) || 'Clientes e serviços';
+  const valor = Math.abs(numero(v.valor));
+  if (!venc) throw falha('Informe a data de vencimento.');
+  if (!cliente) throw falha('Informe o cliente ou a origem.');
+  if (!valor) throw falha('Informe o valor.');
+  const status = STATUS_RECEBER.indexOf(v.status) >= 0 ? v.status : 'A receber';
+  const recebidoEm = status === 'Recebido' ? (dataIso(v.recebidoEm) || hojeIso()) : '';
+  const base = { cliente, descricao, categoria, valor, status, recebidoEm };
+  if (v.id) {
+    const l = linhas('receber').find(x => x.id === String(v.id));
+    if (!l) throw falha('Recebimento não encontrado.');
+    gravar('receber', Object.assign({ vencimento: venc, mes: l.mes || venc.slice(0, 7) }, base), l._row);
+    return 'Recebimento atualizado.';
+  }
+  const n = Math.min(24, Math.max(1, Math.round(numero(repetir) || 1)));
+  const [y, m, d] = venc.split('-').map(Number);
+  for (let i = 0; i < n; i++) {
+    const ult = new Date(y, m + i, 0).getDate();
+    const dt = new Date(y, m - 1 + i, Math.min(d, ult), 12);
+    const vi = Utilities.formatDate(dt, TZ, 'yyyy-MM-dd');
+    gravar('receber', Object.assign({ id: novoId('A'), vencimento: vi, mes: vi.slice(0, 7) }, base, i ? { status: 'A receber', recebidoEm: '' } : {}));
+  }
+  return n > 1 ? n + ' recebimentos incluídos (um por mês).' : 'Recebimento incluído.';
+}
+function receberStatus(r) {
+  const l = linhas('receber').find(x => x.id === String(r.id || ''));
+  if (!l) throw falha('Recebimento não encontrado.');
+  const st = STATUS_RECEBER.indexOf(r.status) >= 0 ? r.status : '';
+  if (!st) throw falha('Status inválido.');
+  gravar('receber', { status: st, recebidoEm: st === 'Recebido' ? (l.recebidoEm || hojeIso()) : '' }, l._row);
+  return st === 'Recebido' ? 'Marcado como recebido.' : 'Status atualizado.';
 }
 
 function contaSalvar(v) {
@@ -415,8 +458,10 @@ function enviarLembretes(forcar) {
     .map(x => Object.assign(x, { dias: diasAte(x.vencimento) }))
     .filter(x => x.dias <= antecedencia)
     .sort((a, b) => a.dias - b.dias);
-  if (!itens.length) {
-    if (forcar) return 'Nenhuma conta vencida ou vencendo nos próximos ' + antecedencia + ' dias. Nada foi enviado.';
+  const receber = linhas('receber').filter(x => x.status === 'A receber' && x.vencimento)
+    .map(x => Object.assign({}, x, { dias: diasAte(x.vencimento) })).filter(x => x.dias <= antecedencia).sort((a, b) => a.dias - b.dias);
+  if (!itens.length && !receber.length) {
+    if (forcar) return 'Nenhuma conta a pagar ou a receber vencida ou vencendo nos próximos ' + antecedencia + ' dias. Nada foi enviado.';
     return 'Nada a avisar.';
   }
   const brl = v => 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -429,16 +474,24 @@ function enviarLembretes(forcar) {
     '</td><td style="padding:8px;border-bottom:1px solid #d7e0dd">' + dm(x.vencimento) + '</td><td style="padding:8px;border-bottom:1px solid #d7e0dd;text-align:right">' +
     (x.conta.valor ? brl(x.conta.valor) : 'a definir') + '</td><td style="padding:8px;border-bottom:1px solid #d7e0dd;color:' + cor(x) + ';font-weight:600">' + situacao(x) + '</td></tr>').join('');
   const site = /^https:\/\//.test(cfg.endereco_site || '') ? cfg.endereco_site : '';
-  const html = '<div style="font-family:Arial,sans-serif;color:#0c1f26;max-width:620px">' +
-    '<h2 style="color:#0a7350;margin:0 0 8px">Contas a pagar</h2><p style="margin:0 0 14px">Estas contas ainda não foram marcadas como pagas:</p>' +
+  const sitRec = x => x.dias < 0 ? 'Atrasado há ' + (-x.dias) + (x.dias === -1 ? ' dia' : ' dias') : x.dias === 0 ? 'Vence hoje' : 'Vence em ' + x.dias + (x.dias === 1 ? ' dia' : ' dias');
+  const totalRec = receber.reduce((s, x) => s + (x.valor || 0), 0);
+  const blocoPagar = itens.length ? '<h2 style="color:#0a7350;margin:0 0 8px">Contas a pagar</h2><p style="margin:0 0 14px">Estas contas ainda não foram marcadas como pagas:</p>' +
     '<table style="border-collapse:collapse;width:100%;font-size:14px"><tr style="background:#f3f6f5"><th style="padding:8px;text-align:left">Conta</th><th style="padding:8px;text-align:left">Vence</th><th style="padding:8px;text-align:right">Valor</th><th style="padding:8px;text-align:left">Situação</th></tr>' +
-    linhasHtml + '</table><p style="margin:14px 0 0;font-weight:600">Total: ' + brl(total) + '</p>' +
+    linhasHtml + '</table><p style="margin:14px 0 0;font-weight:600">Total a pagar: ' + brl(total) + '</p>' : '';
+  const blocoReceber = receber.length ? '<h2 style="color:#1d6fa5;margin:22px 0 8px">A receber</h2><p style="margin:0 0 14px">Ainda não marcados como recebidos:</p>' +
+    '<table style="border-collapse:collapse;width:100%;font-size:14px"><tr style="background:#f3f6f5"><th style="padding:8px;text-align:left">Cliente</th><th style="padding:8px;text-align:left">Vence</th><th style="padding:8px;text-align:right">Valor</th><th style="padding:8px;text-align:left">Situação</th></tr>' +
+    receber.map(x => '<tr><td style="padding:8px;border-bottom:1px solid #d7e0dd">' + esc(x.cliente) + (x.descricao ? ' <span style="color:#4c5f5d">(' + esc(x.descricao) + ')</span>' : '') + '</td><td style="padding:8px;border-bottom:1px solid #d7e0dd">' + dm(x.vencimento) +
+      '</td><td style="padding:8px;border-bottom:1px solid #d7e0dd;text-align:right">' + brl(x.valor) + '</td><td style="padding:8px;border-bottom:1px solid #d7e0dd;color:' + (x.dias < 0 ? '#b8322a' : '#0c1f26') + ';font-weight:600">' + sitRec(x) + '</td></tr>').join('') +
+    '</table><p style="margin:14px 0 0;font-weight:600">Total a receber: ' + brl(totalRec) + '</p>' : '';
+  const html = '<div style="font-family:Arial,sans-serif;color:#0c1f26;max-width:620px">' + blocoPagar + blocoReceber +
     '<p style="color:#4c5f5d;font-size:13px">Depois de pagar, marque a conta como paga na tela Contas a pagar' + (site ? ': <a href="' + esc(site) + '">' + esc(site) + '</a>' : '.') + '</p></div>';
-  const corpo = itens.map(x => '- ' + x.conta.nome + ' · ' + dm(x.vencimento) + ' · ' + (x.conta.valor ? brl(x.conta.valor) : 'a definir') + ' · ' + situacao(x)).join('\n') + '\n\nTotal: ' + brl(total);
+  const corpo = (itens.length ? 'CONTAS A PAGAR\n' + itens.map(x => '- ' + x.conta.nome + ' · ' + dm(x.vencimento) + ' · ' + (x.conta.valor ? brl(x.conta.valor) : 'a definir') + ' · ' + situacao(x)).join('\n') + '\nTotal: ' + brl(total) + '\n\n' : '') +
+    (receber.length ? 'A RECEBER\n' + receber.map(x => '- ' + x.cliente + ' · ' + dm(x.vencimento) + ' · ' + brl(x.valor) + ' · ' + sitRec(x)).join('\n') + '\nTotal: ' + brl(totalRec) : '');
   const vencidas = itens.filter(x => x.dias < 0).length;
-  const assunto = 'Contas a pagar – ' + dm(hoje) + (vencidas ? ' (' + vencidas + ' vencida' + (vencidas > 1 ? 's' : '') + ')' : '');
+  const assunto = (itens.length ? 'Contas a pagar' : 'Valores a receber') + (itens.length && receber.length ? ' e a receber' : '') + ' – ' + dm(hoje) + (vencidas ? ' (' + vencidas + ' vencida' + (vencidas > 1 ? 's' : '') + ')' : '');
   MailApp.sendEmail({ to: para, subject: assunto, body: corpo, htmlBody: html, name: 'Finanças Pessoais' });
-  return 'Lembrete enviado para ' + para + ' com ' + itens.length + ' conta(s).';
+  return 'Lembrete enviado para ' + para + ' com ' + itens.length + ' conta(s) a pagar e ' + receber.length + ' a receber.';
 }
 
 function instalarGatilho(hora) {

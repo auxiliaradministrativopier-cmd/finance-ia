@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="estilo.css?v=3">
-  <script src="config.js?v=3"></script>
+  <link rel="stylesheet" href="estilo.css?v=4">
+  <script src="config.js?v=4"></script>
 </head>
 <body>
   <!-- ================= ENTRADA ================= -->
@@ -46,6 +46,7 @@
     <nav class="abas" id="abas" role="tablist" aria-label="Seções">
       <button role="tab" data-tab="painel" class="ativa">Painel</button>
       <button role="tab" data-tab="contas">Contas a pagar</button>
+      <button role="tab" data-tab="receber">A receber</button>
       <button role="tab" data-tab="gastos">Gastos</button>
       <button role="tab" data-tab="dre">DRE</button>
       <button role="tab" data-tab="fluxo">Fluxo de caixa</button>
@@ -96,15 +97,32 @@
             </div>
           </form>
         </div>
+      </section>
+
+      <!-- A RECEBER -->
+      <section id="receber" class="pagina" hidden>
         <div class="card">
-          <h2>Receitas previstas</h2>
-          <p class="dica">O que você espera receber em cada mês (salário, 13º, clientes). Entra na previsão do Fluxo de caixa.</p>
-          <div class="tabela-wrap"><table class="tabela" id="t-receitas"><thead><tr><th>Mês</th><th>Descrição</th><th class="r">Valor</th><th></th></tr></thead><tbody></tbody></table></div>
-          <form id="form-receita" class="form compacto">
-            <label class="campo">Mês<input id="rec-mes" type="month"></label>
-            <label class="campo">Descrição<input id="rec-desc" maxlength="100"></label>
+          <div class="barra"><h2>Contas a receber</h2><select id="receber-filtro" aria-label="Mostrar"></select></div>
+          <div class="resumo" id="receber-resumo"></div>
+          <p class="dica">Salário, clientes e outros valores que você espera receber. Mude o status quando o dinheiro entrar. Os atrasados também vão no e-mail de lembrete. Toque numa linha para editar.</p>
+          <div class="tabela-wrap"><table class="tabela clicavel" id="t-receber"><thead><tr><th>Vence</th><th>Cliente / origem</th><th>Descrição</th><th class="r">Valor</th><th>Status</th><th>Situação</th></tr></thead><tbody></tbody></table></div>
+        </div>
+        <div class="card">
+          <h2 id="rec-titulo">Novo valor a receber</h2>
+          <form id="form-receber" class="form">
+            <label class="campo">Cliente / origem<input id="rec-cliente" maxlength="80" list="lista-clientes"></label>
+            <datalist id="lista-clientes"></datalist>
+            <label class="campo">Descrição<input id="rec-desc" maxlength="120" placeholder="Ex.: serviço de outubro"></label>
+            <label class="campo">Categoria<select id="rec-cat"></select></label>
             <label class="campo">Valor (R$)<input id="rec-valor" inputmode="decimal"></label>
-            <div class="acoes"><button class="btn" type="submit">Incluir receita</button></div>
+            <label class="campo">Vencimento<input id="rec-venc" type="date"></label>
+            <label class="campo">Status<select id="rec-status"><option>A receber</option><option>Recebido</option><option>Cancelado</option></select></label>
+            <label class="campo" id="rec-repetir-campo">Repetir por quantos meses<input id="rec-repetir" type="number" min="1" max="24" value="1"></label>
+            <div class="acoes">
+              <button class="btn primario" type="submit" id="rec-salvar">Incluir</button>
+              <button class="btn" type="button" id="rec-cancelar" hidden>Cancelar edição</button>
+              <button class="btn perigo" type="button" id="rec-excluir" hidden>Excluir</button>
+            </div>
           </form>
         </div>
       </section>
@@ -150,8 +168,8 @@
         </div>
         <div class="card">
           <h2>Próximos meses</h2>
-          <p class="dica">Receitas previstas contra as contas cadastradas.</p>
-          <div class="tabela-wrap"><table class="tabela" id="t-previsao"><thead><tr><th>Mês</th><th class="r">Receita prevista</th><th class="r">Contas</th><th class="r">Deve sobrar</th></tr></thead><tbody></tbody></table></div>
+          <p class="dica">O que está em Contas a receber contra as contas a pagar cadastradas.</p>
+          <div class="tabela-wrap"><table class="tabela" id="t-previsao"><thead><tr><th>Mês</th><th class="r">A receber</th><th class="r">Contas a pagar</th><th class="r">Deve sobrar</th></tr></thead><tbody></tbody></table></div>
         </div>
       </section>
 
@@ -271,7 +289,7 @@
     <div class="carregando" id="carregando" hidden><div class="spinner"></div></div>
   </div>
 
-  <script src="importar.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="importar.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
