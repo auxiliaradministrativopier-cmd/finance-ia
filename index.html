@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="estilo.css?v=2">
-  <script src="config.js?v=2"></script>
+  <link rel="stylesheet" href="estilo.css?v=3">
+  <script src="config.js?v=3"></script>
 </head>
 <body>
   <!-- ================= ENTRADA ================= -->
@@ -49,6 +49,7 @@
       <button role="tab" data-tab="gastos">Gastos</button>
       <button role="tab" data-tab="dre">DRE</button>
       <button role="tab" data-tab="fluxo">Fluxo de caixa</button>
+      <button role="tab" data-tab="provisao">Provisionamentos</button>
       <button role="tab" data-tab="dividas">Dívidas</button>
       <button role="tab" data-tab="lancamentos">Lançamentos</button>
       <button role="tab" data-tab="config">Configurações</button>
@@ -154,6 +155,30 @@
         </div>
       </section>
 
+      <!-- PROVISIONAMENTOS -->
+      <section id="provisao" class="pagina" hidden>
+        <div class="card">
+          <div class="barra"><h2>Provisionamento mensal</h2>
+            <select id="prov-ano" aria-label="Ano"></select>
+            <span class="chip atencao" id="prov-pendente" hidden>Alterações não salvas</span>
+          </div>
+          <p class="dica">Planeje quanto espera receber e gastar em cada mês, por categoria. Digite os valores nas células. Os botões abaixo ajudam a começar: a média usa seus lançamentos dos últimos 6 meses com dados, e as contas usam o que está cadastrado em Contas a pagar.</p>
+          <div class="acoes-linha">
+            <button class="btn" type="button" id="prov-media">Preencher vazios com a média</button>
+            <button class="btn" type="button" id="prov-contas">Preencher com as contas cadastradas</button>
+            <button class="btn" type="button" id="prov-limpar">Limpar o ano</button>
+            <button class="btn primario" type="button" id="prov-salvar">Salvar provisionamento</button>
+          </div>
+          <div class="kpis prov-kpis" id="prov-kpis"></div>
+          <div class="tabela-wrap"><table class="tabela prov" id="t-prov"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+        </div>
+        <div class="card">
+          <h2>Previsto x realizado</h2>
+          <p class="dica">Conforme os meses passam e os lançamentos entram, compare o que você planejou com o que aconteceu.</p>
+          <div class="tabela-wrap"><table class="tabela" id="t-prov-real"><thead><tr><th>Mês</th><th class="r">Receita prevista</th><th class="r">Receita real</th><th class="r">Despesa prevista</th><th class="r">Despesa real</th><th class="r">Saldo previsto</th><th class="r">Saldo real</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
       <!-- DÍVIDAS -->
       <section id="dividas" class="pagina" hidden>
         <div class="card">
@@ -166,6 +191,26 @@
 
       <!-- LANÇAMENTOS -->
       <section id="lancamentos" class="pagina" hidden>
+        <div class="card" id="card-importar">
+          <div class="barra"><h2>Importar extrato bancário</h2>
+            <button class="btn primario" type="button" id="btn-importar">Escolher arquivo do extrato</button>
+            <input type="file" id="arquivo-extrato" accept=".ofx,.qfx,.csv,.txt" hidden>
+          </div>
+          <p class="dica">Baixe o extrato no app ou site do banco em <b>OFX</b> (Money/Quicken) ou <b>CSV</b>. O app lê os lançamentos, sugere a categoria de cada um e marca os que já estão cadastrados. Confira e clique em Importar.</p>
+          <div id="importar-revisao" hidden>
+            <div class="resumo" id="importar-resumo"></div>
+            <div class="barra">
+              <label class="campo-inline">Conta / banco <input id="importar-origem" maxlength="60" placeholder="Ex.: Itaú"></label>
+              <button class="btn" type="button" id="importar-todos">Marcar todos</button>
+              <button class="btn" type="button" id="importar-nenhum">Desmarcar todos</button>
+            </div>
+            <div class="tabela-wrap alta"><table class="tabela" id="t-importar"><thead><tr><th>Importar</th><th>Data</th><th>Descrição</th><th class="r">Valor</th><th>Categoria</th><th></th></tr></thead><tbody></tbody></table></div>
+            <div class="acoes-linha">
+              <button class="btn primario" type="button" id="importar-confirmar">Importar</button>
+              <button class="btn" type="button" id="importar-cancelar">Cancelar</button>
+            </div>
+          </div>
+        </div>
         <div class="card">
           <h2 id="lanc-titulo">Novo lançamento</h2>
           <form id="form-lanc" class="form">
@@ -226,6 +271,7 @@
     <div class="carregando" id="carregando" hidden><div class="spinner"></div></div>
   </div>
 
-  <script src="app.js?v=2"></script>
+  <script src="importar.js?v=3"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

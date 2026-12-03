@@ -159,3 +159,18 @@ a { color: var(--brand); }
   .pagina[hidden] { display: flex !important; }
   .tabela-wrap { max-height: none; overflow: visible; }
 }
+
+/* importar extrato e provisionamentos */
+.acoes-linha { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+.campo-inline { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-muted); }
+.campo-inline input { height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line-control); background: var(--surface); color: var(--ink); width: 160px; }
+#t-importar tr.duplicado td { color: var(--ink-muted); }
+#t-importar select { max-width: 210px; }
+.prov-kpis { margin: 4px 0 12px; }
+.tabela.prov td { padding: 4px 6px; }
+.tabela.prov input { width: 92px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); text-align: right; padding: 0 6px; font-variant-numeric: tabular-nums; font-size: 13px; }
+.tabela.prov input:focus { border-color: var(--brand); outline: none; }
+.tabela.prov input.alterado { background: var(--warning-soft); }
+.tabela.prov tr.secao td { background: var(--sunken); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-muted); }
+.tabela.prov tfoot td { font-weight: 600; background: var(--sunken); border-top: 1px solid var(--line); }
+.tabela.prov td.fixa { min-width: 170px; }

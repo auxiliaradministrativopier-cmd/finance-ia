@@ -89,6 +89,7 @@ function sairLocal() {
 }
 function abrirApp(r) {
   S.nome = r.nome || ''; S.dados = r.dados;
+  if (S.dados && !S.dados.provisionamentos) S.dados.provisionamentos = [];
   $('tela-login').hidden = true; $('tela-app').hidden = false;
   $('aviso-senha').hidden = !r.senhaProvisoria;
   renderTudo();
@@ -298,7 +299,7 @@ function renderTudo() {
   sel.innerHTML = op.map(([v, t]) => '<option value="' + esc(v) + '">' + esc(t) + '</option>').join('');
   sel.value = S.periodo;
   C = calcular();
-  renderPainel(); renderContas(); renderGastos(); renderDre(); renderFluxo(); renderDividas(); renderLancamentos(); renderConfig();
+  renderPainel(); renderContas(); renderGastos(); renderDre(); renderFluxo(); renderDividas(); renderLancamentos(); renderConfig(); renderProvisao();
   desenharGraficos();
 }
 function desenharGraficos() {
@@ -546,6 +547,208 @@ $('form-senha').addEventListener('submit', (e) => {
   e.preventDefault();
   acao('trocarSenha', { atual: $('senha-atual').value, nova: $('senha-nova').value }).then(() => { $('senha-atual').value = ''; $('senha-nova').value = ''; $('aviso-senha').hidden = true; }).catch(() => {});
 });
+
+// ---------------------------------------------------------------- importar extrato
+const IMP = { itens: [], formato: '' };
+const todasCategorias = () => Array.from(new Set(CATEGORIAS.receita.concat(CATEGORIAS.despesa, CATEGORIAS.outras)));
+$('btn-importar').addEventListener('click', () => $('arquivo-extrato').click());
+$('arquivo-extrato').addEventListener('change', async (e) => {
+  const arq = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!arq) return;
+  if (arq.size > 5 * 1024 * 1024) return toast('Arquivo grande demais (máximo 5 MB).', true);
+  try {
+    const r = await window.Extrato.ler(arq);
+    const aprendido = window.Extrato.aprender(S.dados.lancamentos);
+    const chave = (d, v, t) => d + '|' + Number(v).toFixed(2) + '|' + String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const chaveFraca = (d, v) => d + '|' + Number(v).toFixed(2);
+    const existentes = new Set(S.dados.lancamentos.map((l) => chave(l.data, l.valor, l.descricao)));
+    const fracas = new Set(S.dados.lancamentos.map((l) => chaveFraca(l.data, l.valor)));
+    IMP.formato = r.formato;
+    IMP.itens = r.itens.sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0)).map((x, i) => {
+      const dup = existentes.has(chave(x.data, x.valor, x.descricao)) || fracas.has(chaveFraca(x.data, x.valor));
+      return Object.assign(x, { n: i, categoria: window.Extrato.sugerir(x.descricao, x.valor, aprendido), incluir: !dup, duplicado: dup });
+    });
+    $('importar-origem').value = (arq.name.match(/ita[uú]|nubank|nu ?pagamentos|inter|bradesco|santander|caixa|c6|banco do brasil|bb|picpay|mercado ?pago/i) || [''])[0].replace(/^./, (c) => c.toUpperCase());
+    renderImportar();
+    $('importar-revisao').hidden = false;
+    $('importar-revisao').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (er) { toast(er.message, true); }
+});
+function renderImportar() {
+  const sel = IMP.itens.filter((x) => x.incluir), dups = IMP.itens.filter((x) => x.duplicado).length;
+  const ent = r2(sel.filter((x) => x.valor > 0).reduce((s, x) => s + x.valor, 0)), sai = r2(-sel.filter((x) => x.valor < 0).reduce((s, x) => s + x.valor, 0));
+  const datas = IMP.itens.map((x) => x.data).sort();
+  $('importar-resumo').innerHTML =
+    '<div><div class="rotulo">Arquivo ' + esc(IMP.formato) + '</div><div class="valor">' + IMP.itens.length + ' lançamentos</div></div>' +
+    '<div><div class="rotulo">Período</div><div class="valor">' + esc(F.data(datas[0]) + ' a ' + F.data(datas[datas.length - 1])) + '</div></div>' +
+    '<div><div class="rotulo">Já cadastrados</div><div class="valor atencao">' + dups + '</div></div>' +
+    '<div><div class="rotulo">Vão entrar · saindo</div><div class="valor"><span class="pos">' + esc(F.brl(ent)) + '</span> · ' + esc(F.brl(sai)) + '</div></div>';
+  const opcoes = todasCategorias().map((c) => '<option>' + esc(c) + '</option>').join('');
+  $('t-importar').tBodies[0].innerHTML = IMP.itens.map((x) => '<tr class="' + (x.duplicado ? 'duplicado' : '') + '"><td><input type="checkbox" class="check" data-imp="' + x.n + '"' + (x.incluir ? ' checked' : '') + ' aria-label="Importar"></td>' +
+    '<td>' + esc(F.data(x.data)) + '</td><td>' + esc(x.descricao) + '</td><td class="r ' + (x.valor > 0 ? 'pos' : '') + '">' + esc(F.sinal(x.valor)) + '</td>' +
+    '<td><select data-imp-cat="' + x.n + '" aria-label="Categoria">' + opcoes.replace('<option>' + esc(x.categoria) + '</option>', '<option selected>' + esc(x.categoria) + '</option>') + '</select></td>' +
+    '<td>' + (x.duplicado ? '<span class="chip atencao">Já cadastrado</span>' : '') + '</td></tr>').join('');
+  $('importar-confirmar').textContent = 'Importar ' + sel.length + ' lançamento' + (sel.length === 1 ? '' : 's');
+  $('importar-confirmar').disabled = !sel.length;
+}
+$('t-importar').addEventListener('change', (e) => {
+  const cb = e.target.closest('[data-imp]'); if (cb) { IMP.itens[cb.dataset.imp].incluir = cb.checked; renderImportar(); return; }
+  const sc = e.target.closest('[data-imp-cat]');
+  if (sc) {
+    const it = IMP.itens[sc.dataset.impCat], k = window.Extrato.chave(it.descricao, it.valor);
+    it.categoria = sc.value; it.manual = true;
+    // aplica a mesma categoria aos lançamentos parecidos do extrato que você ainda não mudou
+    IMP.itens.forEach((x) => { if (!x.manual && window.Extrato.chave(x.descricao, x.valor) === k) x.categoria = sc.value; });
+    renderImportar();
+  }
+});
+$('importar-todos').addEventListener('click', () => { IMP.itens.forEach((x) => { x.incluir = true; }); renderImportar(); });
+$('importar-nenhum').addEventListener('click', () => { IMP.itens.forEach((x) => { x.incluir = false; }); renderImportar(); });
+$('importar-cancelar').addEventListener('click', () => { IMP.itens = []; $('importar-revisao').hidden = true; });
+$('importar-confirmar').addEventListener('click', () => {
+  const origem = $('importar-origem').value.trim() || 'Extrato';
+  const itens = IMP.itens.filter((x) => x.incluir).map((x) => ({ data: x.data, tipo: x.valor > 0 ? 'Entrada' : 'Saída', descricao: x.descricao, categoria: x.categoria, valor: Math.abs(x.valor), origem }));
+  if (!itens.length) return;
+  acao('lancImportar', { itens }).then(() => { IMP.itens = []; $('importar-revisao').hidden = true; }).catch(() => {});
+});
+
+// ---------------------------------------------------------------- provisionamentos
+const PROV = { ano: '', valores: {}, sujo: false };
+const SECOES_PROV = [['Receita', 'Receitas', () => CATEGORIAS.receita.filter((c) => c !== 'Família (Katia)').concat(['Família (Katia)'])],
+  ['Despesa', 'Despesas', () => CATEGORIAS.despesa.filter((c) => c !== 'Ajuste de saldo')], ['Reserva', 'Guardar', () => ['Reserva / investimento']]];
+const pk = (tipo, cat, mes) => tipo + '|' + cat + '|' + mes;
+const mesesDoAno = (ano) => Array.from({ length: 12 }, (_, i) => ano + '-' + String(i + 1).padStart(2, '0'));
+function carregarProv(ano) {
+  PROV.ano = ano; PROV.valores = {}; PROV.sujo = false;
+  (S.dados.provisionamentos || []).forEach((p) => { if (String(p.mes).startsWith(ano)) PROV.valores[pk(p.tipo, p.categoria, p.mes)] = Number(p.valor) || 0; });
+}
+function anosProv() { const y = new Date().getFullYear(); return [y, y + 1, y + 2].map(String); }
+function renderProvisao() {
+  const anos = anosProv();
+  if (!PROV.ano) carregarProv(anos.includes('2027') ? '2027' : anos[1]);
+  else if (!PROV.sujo) carregarProv(PROV.ano);
+  $('prov-ano').innerHTML = anos.map((a) => '<option>' + a + '</option>').join('');
+  $('prov-ano').value = PROV.ano;
+  desenharProv();
+}
+function totaisProv() {
+  const meses = mesesDoAno(PROV.ano), t = {};
+  meses.forEach((m) => { t[m] = { Receita: 0, Despesa: 0, Reserva: 0 }; });
+  Object.entries(PROV.valores).forEach(([k, v]) => { const [tipo, , mes] = k.split('|'); if (t[mes]) t[mes][tipo] += v; });
+  return t;
+}
+function desenharProv() {
+  const meses = mesesDoAno(PROV.ano), tb = $('t-prov');
+  tb.tHead.innerHTML = '<tr><th class="fixa">Categoria</th>' + meses.map((m) => '<th class="r">' + ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(m.slice(5)) - 1] + '</th>').join('') + '<th class="r">Total</th></tr>';
+  let html = '';
+  SECOES_PROV.forEach(([tipo, titulo, cats]) => {
+    html += '<tr class="secao"><td class="fixa">' + titulo + '</td><td colspan="13"></td></tr>';
+    cats().forEach((c) => {
+      let tot = 0;
+      html += '<tr><td class="fixa">' + esc(c) + '</td>' + meses.map((m) => {
+        const v = PROV.valores[pk(tipo, c, m)] || 0; tot += v;
+        return '<td><input inputmode="decimal" data-prov="' + esc(pk(tipo, c, m)) + '" value="' + (v ? esc(F.num2(v)) : '') + '" aria-label="' + esc(c + ' em ' + m) + '"></td>';
+      }).join('') + '<td class="r" data-prov-tot="' + esc(tipo + '|' + c) + '">' + esc(F.brl(tot)) + '</td></tr>';
+    });
+  });
+  tb.tBodies[0].innerHTML = html;
+  desenharTotaisProv();
+}
+function desenharTotaisProv() {
+  const meses = mesesDoAno(PROV.ano), t = totaisProv();
+  let acc = 0;
+  const linha = (rot, f, cls) => '<tr><td class="fixa">' + rot + '</td>' + meses.map((m) => { const v = f(m); return '<td class="r ' + (cls ? cls(v) : '') + '">' + esc(F.brl(v)) + '</td>'; }).join('');
+  const soma = (k) => r2(meses.reduce((s, m) => s + t[m][k], 0));
+  const saldoMes = (m) => r2(t[m].Receita - t[m].Despesa - t[m].Reserva);
+  const acumulado = {}; meses.forEach((m) => { acc += saldoMes(m); acumulado[m] = r2(acc); });
+  const sinal = (v) => (v >= 0 ? 'pos' : 'neg');
+  $('t-prov').tFoot.innerHTML =
+    linha('Total de receitas', (m) => t[m].Receita) + '<td class="r">' + esc(F.brl(soma('Receita'))) + '</td></tr>' +
+    linha('Total de despesas', (m) => t[m].Despesa) + '<td class="r">' + esc(F.brl(soma('Despesa'))) + '</td></tr>' +
+    linha('Guardar', (m) => t[m].Reserva) + '<td class="r">' + esc(F.brl(soma('Reserva'))) + '</td></tr>' +
+    linha('Saldo do mês', saldoMes, sinal) + '<td class="r ' + sinal(r2(soma('Receita') - soma('Despesa') - soma('Reserva'))) + '">' + esc(F.brl(r2(soma('Receita') - soma('Despesa') - soma('Reserva')))) + '</td></tr>' +
+    linha('Saldo acumulado', (m) => acumulado[m], sinal) + '<td></td></tr>';
+  const rec = soma('Receita'), desp = soma('Despesa'), res = soma('Reserva'), saldo = r2(rec - desp - res);
+  const negativos = meses.filter((m) => saldoMes(m) < 0 && (t[m].Receita || t[m].Despesa)).length;
+  $('prov-kpis').innerHTML = [
+    kpi('Receita prevista em ' + PROV.ano, F.brl(rec), 'Média de ' + F.brl(r2(rec / 12)) + ' por mês', 'pos'),
+    kpi('Despesa prevista', F.brl(desp), 'Média de ' + F.brl(r2(desp / 12)) + ' por mês'),
+    kpi('Guardar no ano', F.brl(res), rec ? F.pct(Math.round((res / rec) * 1000) / 10) + '% da receita' : '—'),
+    kpi('Deve sobrar no ano', F.sinal(saldo), negativos ? negativos + (negativos === 1 ? ' mês fica' : ' meses ficam') + ' no vermelho' : 'Nenhum mês no vermelho', saldo >= 0 ? 'pos' : 'neg', true),
+  ].join('');
+  $('prov-pendente').hidden = !PROV.sujo;
+  // previsto x realizado
+  const L = S.dados.lancamentos;
+  $('t-prov-real').tBodies[0].innerHTML = meses.map((m) => {
+    const doMes = L.filter((l) => (l.data || '').startsWith(m));
+    const rr = r2(doMes.filter((l) => l.grupo === 'Receita').reduce((s, l) => s + Number(l.valor), 0));
+    const dr = r2(-doMes.filter((l) => l.grupo === 'Despesa').reduce((s, l) => s + Number(l.valor), 0));
+    const tem = doMes.length > 0;
+    const sp = saldoMes(m), sr = r2(rr - dr);
+    return '<tr><td>' + esc(F.mesLongo(m)) + '</td><td class="r">' + esc(F.brl(t[m].Receita)) + '</td><td class="r">' + (tem ? esc(F.brl(rr)) : '—') + '</td><td class="r">' + esc(F.brl(t[m].Despesa)) +
+      '</td><td class="r">' + (tem ? esc(F.brl(dr)) : '—') + '</td><td class="r ' + sinal(sp) + '">' + esc(F.sinal(sp)) + '</td><td class="r ' + (tem ? sinal(sr) : '') + '">' + (tem ? esc(F.sinal(sr)) : '—') + '</td></tr>';
+  }).join('');
+}
+$('t-prov').addEventListener('input', (e) => {
+  const inp = e.target.closest('[data-prov]'); if (!inp) return;
+  const v = inp.value.trim() ? numBr(inp.value) : 0;
+  inp.classList.add('alterado');
+  if (isNaN(v)) return;
+  if (v) PROV.valores[inp.dataset.prov] = Math.abs(v); else delete PROV.valores[inp.dataset.prov];
+  PROV.sujo = true;
+  const [tipo, cat] = inp.dataset.prov.split('|');
+  const tot = mesesDoAno(PROV.ano).reduce((s, m) => s + (PROV.valores[pk(tipo, cat, m)] || 0), 0);
+  const cel = document.querySelector('[data-prov-tot="' + CSS.escape(tipo + '|' + cat) + '"]'); if (cel) cel.textContent = F.brl(tot);
+  desenharTotaisProv();
+});
+$('t-prov').addEventListener('change', (e) => { const inp = e.target.closest('[data-prov]'); if (inp) { const v = PROV.valores[inp.dataset.prov]; inp.value = v ? F.num2(v) : ''; } });
+$('prov-ano').addEventListener('change', (e) => {
+  if (PROV.sujo && !confirm('Há alterações não salvas em ' + PROV.ano + '. Trocar de ano e descartar?')) { e.target.value = PROV.ano; return; }
+  carregarProv(e.target.value); desenharProv();
+});
+$('prov-media').addEventListener('click', () => {
+  // média mensal por categoria nos últimos 6 meses que têm lançamentos
+  const meses = mesesComDados().slice(-6);
+  if (!meses.length) return toast('Ainda não há lançamentos para calcular a média.', true);
+  const set = new Set(meses), soma = {};
+  S.dados.lancamentos.forEach((l) => {
+    if (!set.has((l.data || '').slice(0, 7))) return;
+    const tipo = l.grupo === 'Receita' ? 'Receita' : l.grupo === 'Despesa' ? 'Despesa' : l.grupo === 'Reserva' ? 'Reserva' : '';
+    if (!tipo || l.categoria === 'Ajuste de saldo') return;
+    const k = tipo + '|' + l.categoria;
+    soma[k] = (soma[k] || 0) + (tipo === 'Receita' ? Number(l.valor) : -Number(l.valor));
+  });
+  let n = 0;
+  Object.entries(soma).forEach(([k, v]) => {
+    const media = r2(v / meses.length); if (media <= 0) return;
+    const [tipo, cat] = k.split('|');
+    mesesDoAno(PROV.ano).forEach((m) => { const kk = pk(tipo, cat, m); if (!PROV.valores[kk]) { PROV.valores[kk] = media; n++; } });
+  });
+  PROV.sujo = true; desenharProv();
+  toast(n + ' células preenchidas com a média de ' + meses.length + ' meses (' + F.mes(meses[0]) + ' a ' + F.mes(meses[meses.length - 1]) + '). Ajuste e salve.');
+});
+$('prov-contas').addEventListener('click', () => {
+  let n = 0;
+  const somaMes = {};
+  mesesDoAno(PROV.ano).forEach((m) => agendaDoMes(m).forEach((x) => {
+    const cat = x.conta.categoria || 'Outros', tipo = cat === 'Reserva / investimento' ? 'Reserva' : 'Despesa';
+    const k = pk(tipo, cat, m); somaMes[k] = (somaMes[k] || 0) + (Number(x.conta.valor) || 0);
+  }));
+  Object.entries(somaMes).forEach(([k, v]) => { if (v) { PROV.valores[k] = r2(v); n++; } });
+  mesesDoAno(PROV.ano).forEach((m) => S.dados.receitas.filter((r) => r.mes === m).forEach((r) => { const k = pk('Receita', /sal[aá]rio|13/i.test(r.descricao) ? 'Salário' : 'Outras entradas', m); PROV.valores[k] = r2((PROV.valores[k] || 0) + Number(r.valor)); n++; }));
+  PROV.sujo = true; desenharProv();
+  toast(n ? n + ' células preenchidas com as contas e receitas cadastradas. Ajuste e salve.' : 'Nenhuma conta ou receita cadastrada para ' + PROV.ano + '.', !n);
+});
+$('prov-limpar').addEventListener('click', () => {
+  if (!confirm('Apagar todos os valores de ' + PROV.ano + ' da tela? Só vale depois de clicar em Salvar.')) return;
+  PROV.valores = {}; PROV.sujo = true; desenharProv();
+});
+$('prov-salvar').addEventListener('click', () => {
+  const itens = Object.entries(PROV.valores).filter(([, v]) => v).map(([k, v]) => { const [tipo, categoria, mes] = k.split('|'); return { tipo, categoria, mes, valor: v }; });
+  acao('provSalvarAno', { ano: PROV.ano, itens }).then(() => { PROV.sujo = false; carregarProv(PROV.ano); desenharProv(); }).catch(() => {});
+});
+window.addEventListener('beforeunload', (e) => { if (PROV.sujo) { e.preventDefault(); e.returnValue = ''; } });
 
 // ---------------------------------------------------------------- gráficos (SVG)
 const svgNS = 'http://www.w3.org/2000/svg';

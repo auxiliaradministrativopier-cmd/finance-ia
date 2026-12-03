@@ -16,7 +16,7 @@
  *   Assim o link do App da Web continua o mesmo.
  */
 
-const VERSAO = '2026-12-02 Finanças Pessoais 1.0';
+const VERSAO = '2026-12-02 Finanças Pessoais 1.1 — importar extrato e provisionamentos';
 const TZ = 'America/Sao_Paulo';
 
 const SEG = {
@@ -35,6 +35,7 @@ const ABAS = {
   pag: { nome: 'Pagamentos', cols: [['id', 'ID'], ['mes', 'Mês'], ['conta', 'Conta'], ['valor', 'Valor pago'], ['pagoEm', 'Pago em']], num: ['valor'] },
   div: { nome: 'Dividas', cols: [['id', 'ID'], ['credor', 'Credor'], ['cobranca', 'Empresa de cobrança'], ['situacao', 'Situação'], ['valorOriginal', 'Valor original'], ['valorDesconto', 'Valor com desconto'], ['descontoPct', 'Desconto (%)'], ['pagamento', 'Forma de pagamento'], ['status', 'Status']], num: ['valorOriginal', 'valorDesconto', 'descontoPct'] },
   rec: { nome: 'Receitas previstas', cols: [['id', 'ID'], ['mes', 'Mês'], ['descricao', 'Descrição'], ['valor', 'Valor']], num: ['valor'] },
+  prov: { nome: 'Provisionamentos', cols: [['id', 'ID'], ['mes', 'Mês'], ['tipo', 'Tipo'], ['categoria', 'Categoria'], ['valor', 'Valor']], num: ['valor'] },
   cfg: { nome: 'Config', cols: [['chave', 'Chave'], ['valor', 'Valor']], num: [] },
   usu: { nome: 'Usuarios', cols: [['usuario', 'Usuário'], ['nome', 'Nome'], ['senha', 'Senha'], ['ativo', 'Ativo'], ['provisoria', 'Senha provisória']], num: [] }
 };
@@ -81,6 +82,8 @@ function doPost(e) {
     let msg = '';
     switch (req.acao) {
       case 'lancSalvar': msg = lancSalvar(req.item || {}); break;
+      case 'lancImportar': msg = lancImportar(req.itens); break;
+      case 'provSalvarAno': msg = provSalvarAno(req); break;
       case 'lancExcluir': msg = excluir('lanc', req.id, 'Lançamento excluído.'); break;
       case 'contaSalvar': msg = contaSalvar(req.item || {}); break;
       case 'contaExcluir': msg = excluir('contas', req.id, 'Conta removida.'); break;
@@ -192,6 +195,7 @@ function dados() {
     pagamentos: linhas('pag').map(semRow),
     dividas: linhas('div').map(semRow),
     receitas: linhas('rec').map(semRow),
+    provisionamentos: linhas('prov').map(semRow),
     config: { email_lembrete: cfg.email_lembrete, antecedencia_dias: cfg.antecedencia_dias, lembrete_ativo: cfg.lembrete_ativo, hora_lembrete: cfg.hora_lembrete },
     hoje: hojeIso(),
     versao: VERSAO
@@ -229,6 +233,63 @@ function lancSalvar(v) {
   obj.id = novoId('L'); obj.criadoEm = agora();
   gravar('lanc', obj);
   return 'Lançamento incluído.';
+}
+
+// importação de extrato: grava várias linhas de uma vez e pula as que já existem (mesma data, valor e descrição)
+function lancImportar(itens) {
+  if (!Array.isArray(itens) || !itens.length) throw falha('Nenhum lançamento para importar.');
+  if (itens.length > 2000) throw falha('Importe no máximo 2.000 lançamentos por vez.');
+  const chave = (d, v, t) => d + '|' + Number(v).toFixed(2) + '|' + String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const existe = new Set(linhas('lanc').map(l => chave(l.data, l.valor, l.descricao)));
+  const novos = [];
+  let pulados = 0;
+  itens.forEach(v => {
+    const data = dataIso(v.data);
+    const tipo = v.tipo === 'Entrada' ? 'Entrada' : 'Saída';
+    const descricao = texto(v.descricao, 150);
+    const categoria = texto(v.categoria, 60) || (tipo === 'Entrada' ? 'Outras entradas' : 'Outros');
+    const valorAbs = Math.abs(numero(v.valor));
+    if (!data || !descricao || !valorAbs) { pulados++; return; }
+    const valor = tipo === 'Entrada' ? valorAbs : -valorAbs;
+    const k = chave(data, valor, descricao);
+    if (existe.has(k)) { pulados++; return; }
+    existe.add(k);
+    novos.push({ id: novoId('L'), data, tipo, descricao, categoria, grupo: grupoDe(tipo, categoria), valor, origem: texto(v.origem, 60) || 'Extrato', criadoEm: agora() });
+  });
+  if (novos.length) {
+    const A = aba('lanc');
+    const ini = A.sh.getLastRow() + 1;
+    const matriz = novos.map(o => { const l = new Array(A.largura).fill(''); A.t.cols.forEach(c => { l[A.idx[c[0]]] = o[c[0]]; }); return l; });
+    ['data', 'id'].forEach(k => A.sh.getRange(ini, A.idx[k] + 1, novos.length, 1).setNumberFormat('@'));
+    A.sh.getRange(ini, 1, novos.length, A.largura).setValues(matriz);
+  }
+  return novos.length + ' lançamento(s) importado(s)' + (pulados ? ', ' + pulados + ' já existiam ou estavam incompletos e foram pulados.' : '.');
+}
+
+// provisionamentos: grava o ano inteiro de uma vez (troca as linhas daquele ano pelas enviadas)
+function provSalvarAno(r) {
+  const ano = String(r.ano || '');
+  if (!/^20\d{2}$/.test(ano)) throw falha('Ano inválido.');
+  const itens = Array.isArray(r.itens) ? r.itens : [];
+  if (itens.length > 3000) throw falha('Provisionamento grande demais.');
+  const A = aba('prov');
+  const outros = linhas('prov').filter(l => String(l.mes).slice(0, 4) !== ano);
+  const novos = [];
+  itens.forEach(v => {
+    const mes = mesIso(v.mes), categoria = texto(v.categoria, 60), valor = Math.abs(numero(v.valor));
+    const tipo = ['Receita', 'Despesa', 'Reserva'].indexOf(v.tipo) >= 0 ? v.tipo : '';
+    if (!mes || mes.slice(0, 4) !== ano || !categoria || !tipo || !valor) return;
+    novos.push({ id: mes + '_' + tipo + '_' + categoria, mes, tipo, categoria, valor });
+  });
+  const todos = outros.concat(novos).sort((a, b) => (a.mes < b.mes ? -1 : a.mes > b.mes ? 1 : 0));
+  const n = A.sh.getLastRow();
+  if (n > 1) A.sh.getRange(2, 1, n - 1, A.largura).clearContent();
+  if (todos.length) {
+    const matriz = todos.map(o => { const l = new Array(A.largura).fill(''); A.t.cols.forEach(c => { l[A.idx[c[0]]] = o[c[0]]; }); return l; });
+    ['id', 'mes'].forEach(k => A.sh.getRange(2, A.idx[k] + 1, todos.length, 1).setNumberFormat('@'));
+    A.sh.getRange(2, 1, todos.length, A.largura).setValues(matriz);
+  }
+  return 'Provisionamento de ' + ano + ' salvo (' + novos.length + ' valores).';
 }
 
 function contaSalvar(v) {

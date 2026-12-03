@@ -3,7 +3,7 @@
 App para controlar as finanças pessoais: contas a pagar com vencimento, análise de gastos, DRE mensal, fluxo de caixa, painel de indicadores, dívidas e lançamentos. Funciona no computador e no celular (pode ser instalado como app).
 
 - **Site:** publicado pelo GitHub Pages a partir deste repositório.
-- **Dados:** ficam na planilha do Google "Finanças Pessoais" (abas Lancamentos, Contas, Pagamentos, Dividas, Receitas previstas, Config e Usuarios).
+- **Dados:** ficam na planilha do Google "Finanças Pessoais" (abas Lancamentos, Contas, Pagamentos, Dividas, Receitas previstas, Provisionamentos, Config e Usuarios; a aba Provisionamentos é criada sozinha no primeiro uso).
 - **Ligação entre os dois:** o código em `apps-script/Codigo.gs`, instalado na planilha em Extensões → Apps Script.
 
 Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
@@ -13,6 +13,7 @@ Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
 | Arquivo | Para que serve |
 |---|---|
 | `index.html`, `estilo.css`, `app.js` | O site |
+| `importar.js` | Leitura do extrato bancário (OFX e CSV) no próprio aparelho |
 | `config.js` | Endereço do Apps Script (link do App da Web, termina em `/exec`) |
 | `manifest.json`, `sw.js`, `icon-*.png` | Instalação como app no celular e no computador |
 | `apps-script/Codigo.gs` | Código que lê e grava na planilha e manda os lembretes por e-mail |
@@ -34,8 +35,9 @@ Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
 - **Gastos:** gastos por grupo e categoria, mapa de calor por mês e os 10 maiores gastos.
 - **DRE:** receitas, repasses a prestadores, receita líquida, despesas por grupo, resultado e margem, mês a mês.
 - **Fluxo de caixa:** resultado de cada mês, saldo acumulado e previsão dos próximos meses (receitas previstas menos contas).
+- **Provisionamentos:** planejamento mês a mês por categoria (receitas, despesas e quanto guardar), com saldo do mês e acumulado, preenchimento pela média ou pelas contas cadastradas, e previsto x realizado.
 - **Dívidas:** valor original, com desconto e status de cada negociação.
-- **Lançamentos:** incluir, editar e excluir lançamentos, com busca e filtro.
+- **Lançamentos:** importar extrato bancário (OFX ou CSV), incluir, editar e excluir lançamentos, com busca e filtro. Na importação, o app sugere a categoria (pelas regras e pelo que você já classificou antes), marca o que já está cadastrado e só grava o que você confirmar. O arquivo do extrato é lido no aparelho e não é guardado.
 - **Configurações:** e-mail, antecedência e horário dos lembretes, e troca de senha.
 
 O seletor **Período**, no topo, vale para Painel, Gastos, DRE, Fluxo e Lançamentos.
