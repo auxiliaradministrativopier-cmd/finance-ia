@@ -1,0 +1,511 @@
+/**
+ * Finanças Pessoais — banco de dados na planilha do Google.
+ *
+ * Como instalar (uma vez só):
+ *  1. Suba o arquivo "Finanças Pessoais - planilha inicial.xlsx" no Google Drive e abra como Planilhas Google
+ *     (Arquivo → Salvar como Planilhas Google).
+ *  2. Na planilha: Extensões → Apps Script. Apague o que estiver lá e cole este arquivo inteiro. Salve.
+ *  3. No editor, escolha a função "autorizar" e clique em Executar. Autorize quando o Google pedir.
+ *     O registro de execução mostra o seu login e a senha provisória.
+ *  4. Implantar → Nova implantação → tipo "App da Web".
+ *       Executar como: Eu   |   Quem pode acessar: Qualquer pessoa
+ *     Copie o link do App da Web (termina em /exec) e coloque no arquivo config.js do site.
+ *
+ * Para atualizar o código depois: cole a versão nova, salve, rode "autorizar" de novo e use
+ *   Implantar → Gerenciar implantações → lápis → Versão: Nova versão → Implantar.
+ *   Assim o link do App da Web continua o mesmo.
+ */
+
+const VERSAO = '2026-12-02 Finanças Pessoais 1.0';
+const TZ = 'America/Sao_Paulo';
+
+const SEG = {
+  iteracoes: 3000,              // rodadas do hash da senha
+  senhaMin: 8,                  // tamanho mínimo das senhas novas
+  sessaoInativa: 24 * 36e5,     // a sessão termina depois de 24 h sem uso…
+  sessaoMax: 30 * 24 * 36e5,    // …e, de qualquer forma, 30 dias depois da entrada
+  tentativas: 5,                // senhas erradas seguidas até bloquear o login…
+  bloqueioMin: 15               // …por 15 minutos
+};
+
+// Abas da planilha: chave interna → [nome da aba, colunas [chave, título], colunas numéricas]
+const ABAS = {
+  lanc: { nome: 'Lancamentos', cols: [['id', 'ID'], ['data', 'Data'], ['tipo', 'Tipo'], ['descricao', 'Descrição'], ['categoria', 'Categoria'], ['grupo', 'Grupo'], ['valor', 'Valor'], ['origem', 'Origem'], ['criadoEm', 'Criado em']], num: ['valor'] },
+  contas: { nome: 'Contas', cols: [['id', 'ID'], ['nome', 'Nome'], ['valor', 'Valor'], ['dia', 'Dia do vencimento'], ['categoria', 'Categoria'], ['inicio', 'Primeiro mês'], ['parcelas', 'Parcelas'], ['ativa', 'Ativa']], num: ['valor', 'dia', 'parcelas'] },
+  pag: { nome: 'Pagamentos', cols: [['id', 'ID'], ['mes', 'Mês'], ['conta', 'Conta'], ['valor', 'Valor pago'], ['pagoEm', 'Pago em']], num: ['valor'] },
+  div: { nome: 'Dividas', cols: [['id', 'ID'], ['credor', 'Credor'], ['cobranca', 'Empresa de cobrança'], ['situacao', 'Situação'], ['valorOriginal', 'Valor original'], ['valorDesconto', 'Valor com desconto'], ['descontoPct', 'Desconto (%)'], ['pagamento', 'Forma de pagamento'], ['status', 'Status']], num: ['valorOriginal', 'valorDesconto', 'descontoPct'] },
+  rec: { nome: 'Receitas previstas', cols: [['id', 'ID'], ['mes', 'Mês'], ['descricao', 'Descrição'], ['valor', 'Valor']], num: ['valor'] },
+  cfg: { nome: 'Config', cols: [['chave', 'Chave'], ['valor', 'Valor']], num: [] },
+  usu: { nome: 'Usuarios', cols: [['usuario', 'Usuário'], ['nome', 'Nome'], ['senha', 'Senha'], ['ativo', 'Ativo'], ['provisoria', 'Senha provisória']], num: [] }
+};
+
+const CONFIG_PADRAO = { email_lembrete: '', antecedencia_dias: '3', lembrete_ativo: 'Sim', hora_lembrete: '7', endereco_site: '' };
+
+// ---------------------------------------------------------------- entrada da API
+function doGet() {
+  return json({ ok: true, app: 'Finanças Pessoais', versao: VERSAO });
+}
+
+function doPost(e) {
+  let req;
+  try {
+    req = JSON.parse(e.postData.contents);
+    if (!req || typeof req !== 'object' || typeof req.acao !== 'string' || !/^[A-Za-z]{1,40}$/.test(req.acao)) return json({ ok: false, erro: 'Pedido inválido.' });
+  } catch (err) { return json({ ok: false, erro: 'Pedido inválido.' }); }
+
+  const lock = LockService.getScriptLock();
+  try {
+    let conta = null, token = '';
+    if (req.acao === 'entrar') {
+      const usuario = texto(req.usuario, 60).toLowerCase();
+      const bloq = bloqueado(usuario);
+      if (bloq) return json({ ok: false, erro: 'Muitas senhas erradas. Tente de novo em ' + bloq + ' min.' });
+      conta = autenticar(usuario, String(req.senha || ''));
+      if (!conta) { Utilities.sleep(800); registrarFalha(usuario); return json({ ok: false, codigo: 'senha', erro: 'Usuário ou senha incorretos.' }); }
+      limparFalhas(usuario);
+      token = abrirSessao(conta);
+      return json({ ok: true, token, nome: conta.nome, usuario: conta.usuario, senhaProvisoria: conta.provisoria, dados: dados() });
+    }
+    conta = contaDaSessao(req.token);
+    if (!conta) return json({ ok: false, codigo: 'sessao', erro: 'Sua sessão terminou. Entre de novo.' });
+    const base = { ok: true, nome: conta.nome, usuario: conta.usuario };
+
+    switch (req.acao) {
+      case 'dados': return json(Object.assign(base, { dados: dados() }));
+      case 'sair': encerrarSessao(req.token); return json({ ok: true });
+      case 'trocarSenha': return json(Object.assign(base, { msg: trocarSenha(conta, req) }));
+      case 'testarLembrete': return json(Object.assign(base, { msg: enviarLembretes(true) }));
+    }
+
+    lock.waitLock(20000);
+    let msg = '';
+    switch (req.acao) {
+      case 'lancSalvar': msg = lancSalvar(req.item || {}); break;
+      case 'lancExcluir': msg = excluir('lanc', req.id, 'Lançamento excluído.'); break;
+      case 'contaSalvar': msg = contaSalvar(req.item || {}); break;
+      case 'contaExcluir': msg = excluir('contas', req.id, 'Conta removida.'); break;
+      case 'pagar': msg = pagar(req); break;
+      case 'dividaStatus': msg = dividaStatus(req); break;
+      case 'receitaSalvar': msg = receitaSalvar(req.item || {}); break;
+      case 'receitaExcluir': msg = excluir('rec', req.id, 'Receita prevista excluída.'); break;
+      case 'configSalvar': msg = configSalvar(req.item || {}); break;
+      default: return json({ ok: false, erro: 'Ação desconhecida.' });
+    }
+    SpreadsheetApp.flush();
+    return json(Object.assign(base, { msg, dados: dados() }));
+  } catch (err) {
+    return json({ ok: false, erro: err && err.publico ? err.message : 'Não foi possível concluir: ' + (err && err.message || err) });
+  } finally {
+    try { lock.releaseLock(); } catch (e) {}
+  }
+}
+
+function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function falha(m) { const e = new Error(m); e.publico = true; return e; }
+function texto(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max || 200); }
+function numero(v) { const n = typeof v === 'number' ? v : Number(String(v || '').replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return isFinite(n) ? Math.round(n * 100) / 100 : 0; }
+function novoId(p) { return p + Utilities.getUuid().replace(/-/g, '').slice(0, 10); }
+function agora() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
+function hojeIso() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
+function dataIso(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  const s = String(v || '').trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return '';
+}
+function mesIso(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM');
+  const s = String(v || '').trim();
+  let m = s.match(/^(\d{4})-(\d{2})/); if (m) return m[1] + '-' + m[2];
+  m = s.match(/^(\d{1,2})\/(\d{4})$/); if (m) return m[2] + '-' + ('0' + m[1]).slice(-2);
+  return '';
+}
+
+// ---------------------------------------------------------------- planilha
+function planilha() { return SpreadsheetApp.getActiveSpreadsheet(); }
+function aba(chave) {
+  const t = ABAS[chave], ss = planilha();
+  let sh = ss.getSheetByName(t.nome);
+  if (!sh) {
+    sh = ss.insertSheet(t.nome);
+    sh.getRange(1, 1, 1, t.cols.length).setValues([t.cols.map(c => c[1])]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(h => String(h).trim());
+  const faltam = t.cols.filter(c => head.indexOf(c[1]) < 0);
+  if (faltam.length) {
+    sh.getRange(1, head.length + 1, 1, faltam.length).setValues([faltam.map(c => c[1])]).setFontWeight('bold');
+    faltam.forEach(c => head.push(c[1]));
+  }
+  const idx = {};
+  t.cols.forEach(c => { idx[c[0]] = head.indexOf(c[1]); });
+  return { sh, t, idx, largura: head.length };
+}
+function linhas(chave) {
+  const A = aba(chave), n = A.sh.getLastRow();
+  if (n < 2) return [];
+  const vals = A.sh.getRange(2, 1, n - 1, A.largura).getValues();
+  const out = [];
+  vals.forEach((r, i) => {
+    if (r.every(x => x === '' || x === null)) return;
+    const o = { _row: i + 2 };
+    A.t.cols.forEach(c => {
+      let v = r[A.idx[c[0]]];
+      if (A.t.num.indexOf(c[0]) >= 0) v = numero(v);
+      else if (v instanceof Date) v = (c[0] === 'mes' || c[0] === 'inicio') ? mesIso(v) : dataIso(v);
+      else v = String(v == null ? '' : v).trim();
+      o[c[0]] = v;
+    });
+    out.push(o);
+  });
+  return out;
+}
+function gravar(chave, obj, row) {
+  const A = aba(chave);
+  const linha = new Array(A.largura).fill('');
+  if (row) {
+    const atual = A.sh.getRange(row, 1, 1, A.largura).getValues()[0];
+    atual.forEach((v, i) => { linha[i] = v; });
+  }
+  A.t.cols.forEach(c => { if (obj[c[0]] !== undefined) linha[A.idx[c[0]]] = obj[c[0]]; });
+  const r = row || A.sh.getLastRow() + 1;
+  const rng = A.sh.getRange(r, 1, 1, A.largura);
+  // datas e meses ficam como texto, para não mudarem com o fuso
+  ['data', 'mes', 'inicio', 'id', 'conta'].forEach(k => { if (A.idx[k] >= 0) A.sh.getRange(r, A.idx[k] + 1).setNumberFormat('@'); });
+  rng.setValues([linha]);
+  return r;
+}
+function excluir(chave, id, msg) {
+  const l = linhas(chave).find(x => x.id === String(id || ''));
+  if (!l) throw falha('Registro não encontrado.');
+  aba(chave).sh.deleteRow(l._row);
+  return msg;
+}
+
+// ---------------------------------------------------------------- dados para o site
+function dados() {
+  const cfg = lerConfig();
+  return {
+    lancamentos: linhas('lanc').map(semRow),
+    contas: linhas('contas').map(semRow),
+    pagamentos: linhas('pag').map(semRow),
+    dividas: linhas('div').map(semRow),
+    receitas: linhas('rec').map(semRow),
+    config: { email_lembrete: cfg.email_lembrete, antecedencia_dias: cfg.antecedencia_dias, lembrete_ativo: cfg.lembrete_ativo, hora_lembrete: cfg.hora_lembrete },
+    hoje: hojeIso(),
+    versao: VERSAO
+  };
+}
+function semRow(o) { const c = Object.assign({}, o); delete c._row; return c; }
+
+const GRUPO_FORA = ['Transferência entre contas', 'Adiantamento devolvido'];
+const CATS_RECEITA = ['Salário', 'Clientes e serviços', 'Arca da Vila', 'Família (Katia)', 'Outras entradas'];
+function grupoDe(tipo, categoria) {
+  if (GRUPO_FORA.indexOf(categoria) >= 0) return 'Fora do resultado';
+  if (categoria === 'Reserva / investimento') return 'Reserva';
+  if (tipo === 'Entrada' && CATS_RECEITA.indexOf(categoria) >= 0) return 'Receita';
+  if (tipo === 'Saída' && categoria === 'Família (Katia)') return 'Despesa';
+  return CATS_RECEITA.indexOf(categoria) >= 0 ? 'Receita' : 'Despesa';
+}
+
+function lancSalvar(v) {
+  const data = dataIso(v.data);
+  if (!data) throw falha('Informe a data.');
+  const tipo = v.tipo === 'Entrada' ? 'Entrada' : 'Saída';
+  const descricao = texto(v.descricao, 150);
+  const categoria = texto(v.categoria, 60);
+  const valor = Math.abs(numero(v.valor));
+  if (!descricao) throw falha('Informe a descrição.');
+  if (!categoria) throw falha('Escolha a categoria.');
+  if (!valor) throw falha('Informe o valor.');
+  const obj = { data, tipo, descricao, categoria, grupo: grupoDe(tipo, categoria), valor: tipo === 'Entrada' ? valor : -valor, origem: texto(v.origem, 60) || 'App' };
+  if (v.id) {
+    const l = linhas('lanc').find(x => x.id === String(v.id));
+    if (!l) throw falha('Lançamento não encontrado.');
+    gravar('lanc', obj, l._row);
+    return 'Lançamento atualizado.';
+  }
+  obj.id = novoId('L'); obj.criadoEm = agora();
+  gravar('lanc', obj);
+  return 'Lançamento incluído.';
+}
+
+function contaSalvar(v) {
+  const nome = texto(v.nome, 60);
+  const dia = Math.round(numero(v.dia));
+  const inicio = mesIso(v.inicio);
+  if (!nome) throw falha('Informe o nome da conta.');
+  if (!(dia >= 1 && dia <= 31)) throw falha('O dia do vencimento vai de 1 a 31.');
+  if (!inicio) throw falha('Informe o primeiro mês.');
+  const obj = { nome, valor: Math.max(0, numero(v.valor)), dia, categoria: texto(v.categoria, 60), inicio, parcelas: Math.max(0, Math.round(numero(v.parcelas))), ativa: v.ativa === 'Não' ? 'Não' : 'Sim' };
+  if (v.id) {
+    const l = linhas('contas').find(x => x.id === String(v.id));
+    if (!l) throw falha('Conta não encontrada.');
+    gravar('contas', obj, l._row);
+    return 'Conta atualizada.';
+  }
+  obj.id = novoId('C');
+  gravar('contas', obj);
+  return 'Conta incluída.';
+}
+
+function pagar(r) {
+  const mes = mesIso(r.mes), conta = texto(r.conta, 40);
+  if (!mes || !conta) throw falha('Conta ou mês inválido.');
+  if (!linhas('contas').some(c => c.id === conta)) throw falha('Conta não encontrada.');
+  const id = mes + '_' + conta;
+  const l = linhas('pag').find(x => x.id === id);
+  if (r.pago) {
+    if (l) return 'Já estava marcada como paga.';
+    gravar('pag', { id, mes, conta, valor: numero(r.valor), pagoEm: agora() });
+    return 'Conta marcada como paga.';
+  }
+  if (l) aba('pag').sh.deleteRow(l._row);
+  return 'Pagamento desmarcado.';
+}
+
+function dividaStatus(r) {
+  const l = linhas('div').find(x => x.id === String(r.id || ''));
+  if (!l) throw falha('Dívida não encontrada.');
+  const ok = ['AGUARDANDO', 'NEGOCIANDO', 'ACORDO FEITO', 'PAGA'];
+  const st = String(r.status || '').toUpperCase();
+  if (ok.indexOf(st) < 0) throw falha('Status inválido.');
+  gravar('div', { status: st }, l._row);
+  return 'Status da dívida atualizado.';
+}
+
+function receitaSalvar(v) {
+  const mes = mesIso(v.mes), descricao = texto(v.descricao, 100), valor = numero(v.valor);
+  if (!mes || !descricao || !valor) throw falha('Informe mês, descrição e valor.');
+  const obj = { mes, descricao, valor };
+  if (v.id) {
+    const l = linhas('rec').find(x => x.id === String(v.id));
+    if (!l) throw falha('Receita não encontrada.');
+    gravar('rec', obj, l._row);
+    return 'Receita prevista atualizada.';
+  }
+  obj.id = novoId('R');
+  gravar('rec', obj);
+  return 'Receita prevista incluída.';
+}
+
+// ---------------------------------------------------------------- configurações
+function lerConfig() {
+  const out = Object.assign({}, CONFIG_PADRAO);
+  linhas('cfg').forEach(l => { if (l.chave) out[l.chave] = String(l.valor); });
+  return out;
+}
+function gravarConfig(chave, valor) {
+  const l = linhas('cfg').find(x => x.chave === chave);
+  gravar('cfg', { chave, valor: String(valor) }, l ? l._row : undefined);
+}
+function configSalvar(v) {
+  const email = texto(v.email_lembrete, 120);
+  if (email && !/^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i.test(email)) throw falha('E-mail inválido.');
+  const dias = Math.min(15, Math.max(0, Math.round(numero(v.antecedencia_dias))));
+  const hora = Math.min(22, Math.max(5, Math.round(numero(v.hora_lembrete) || 7)));
+  gravarConfig('email_lembrete', email);
+  gravarConfig('antecedencia_dias', dias);
+  gravarConfig('lembrete_ativo', v.lembrete_ativo === 'Não' ? 'Não' : 'Sim');
+  const site = texto(v.endereco_site, 200);
+  if (/^https:\/\/[^\s"<>]+$/.test(site)) gravarConfig('endereco_site', site);
+  const horaAntes = lerConfig().hora_lembrete;
+  gravarConfig('hora_lembrete', hora);
+  if (String(horaAntes) !== String(hora)) instalarGatilho(hora);
+  return 'Configurações salvas.';
+}
+
+// ---------------------------------------------------------------- contas do mês e lembretes
+function contasDoMes(mes, contas, pagos) {
+  const [y, m] = mes.split('-').map(Number);
+  const ultimo = new Date(y, m, 0).getDate();
+  const out = [];
+  contas.forEach(c => {
+    if (c.ativa === 'Não' || !c.inicio || mes < c.inicio) return;
+    const [ay, am] = c.inicio.split('-').map(Number);
+    const n = (y - ay) * 12 + (m - am) + 1;
+    if (c.parcelas && n > c.parcelas) return;
+    const dia = Math.min(Math.max(c.dia || 1, 1), ultimo);
+    out.push({ id: mes + '_' + c.id, conta: c, mes, vencimento: mes + '-' + ('0' + dia).slice(-2), parcela: c.parcelas ? n + '/' + c.parcelas : 'Fixa', pago: pagos.has(mes + '_' + c.id) });
+  });
+  return out;
+}
+
+function lembreteDiario() { enviarLembretes(false); }
+
+function enviarLembretes(forcar) {
+  const cfg = lerConfig();
+  const para = cfg.email_lembrete;
+  if (!para) { if (forcar) throw falha('Cadastre o e-mail dos lembretes em Configurações.'); return 'Sem e-mail cadastrado.'; }
+  if (!forcar && cfg.lembrete_ativo === 'Não') return 'Lembretes desligados.';
+  const hoje = hojeIso();
+  const antecedencia = Number(cfg.antecedencia_dias) || 0;
+  const contas = linhas('contas'), pagos = new Set(linhas('pag').map(p => p.id));
+  const d = new Date(hoje + 'T12:00:00');
+  const mesAtual = Utilities.formatDate(d, TZ, 'yyyy-MM');
+  const prox = new Date(d.getFullYear(), d.getMonth() + 1, 1, 12);
+  const mesProx = Utilities.formatDate(prox, TZ, 'yyyy-MM');
+  const ini = new Date(d.getFullYear(), d.getMonth() - 1, 1, 12);
+  const mesAnt = Utilities.formatDate(ini, TZ, 'yyyy-MM');
+  const diasAte = v => Math.round((new Date(v + 'T12:00:00') - d) / 864e5);
+  const itens = [].concat(contasDoMes(mesAnt, contas, pagos), contasDoMes(mesAtual, contas, pagos), contasDoMes(mesProx, contas, pagos))
+    .filter(x => !x.pago)
+    .map(x => Object.assign(x, { dias: diasAte(x.vencimento) }))
+    .filter(x => x.dias <= antecedencia)
+    .sort((a, b) => a.dias - b.dias);
+  if (!itens.length) {
+    if (forcar) return 'Nenhuma conta vencida ou vencendo nos próximos ' + antecedencia + ' dias. Nada foi enviado.';
+    return 'Nada a avisar.';
+  }
+  const brl = v => 'R$ ' + Number(v).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const dm = s => s.slice(8, 10) + '/' + s.slice(5, 7);
+  const situacao = x => x.dias < 0 ? 'Vencida há ' + (-x.dias) + (x.dias === -1 ? ' dia' : ' dias') : x.dias === 0 ? 'Vence hoje' : 'Vence em ' + x.dias + (x.dias === 1 ? ' dia' : ' dias');
+  const cor = x => x.dias < 0 ? '#b8322a' : x.dias === 0 ? '#8f5a00' : '#0c1f26';
+  const total = itens.reduce((s, x) => s + (x.conta.valor || 0), 0);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const linhasHtml = itens.map(x => '<tr><td style="padding:8px;border-bottom:1px solid #d7e0dd">' + esc(x.conta.nome) + (x.parcela !== 'Fixa' ? ' <span style="color:#4c5f5d">(' + x.parcela + ')</span>' : '') +
+    '</td><td style="padding:8px;border-bottom:1px solid #d7e0dd">' + dm(x.vencimento) + '</td><td style="padding:8px;border-bottom:1px solid #d7e0dd;text-align:right">' +
+    (x.conta.valor ? brl(x.conta.valor) : 'a definir') + '</td><td style="padding:8px;border-bottom:1px solid #d7e0dd;color:' + cor(x) + ';font-weight:600">' + situacao(x) + '</td></tr>').join('');
+  const site = /^https:\/\//.test(cfg.endereco_site || '') ? cfg.endereco_site : '';
+  const html = '<div style="font-family:Arial,sans-serif;color:#0c1f26;max-width:620px">' +
+    '<h2 style="color:#0a7350;margin:0 0 8px">Contas a pagar</h2><p style="margin:0 0 14px">Estas contas ainda não foram marcadas como pagas:</p>' +
+    '<table style="border-collapse:collapse;width:100%;font-size:14px"><tr style="background:#f3f6f5"><th style="padding:8px;text-align:left">Conta</th><th style="padding:8px;text-align:left">Vence</th><th style="padding:8px;text-align:right">Valor</th><th style="padding:8px;text-align:left">Situação</th></tr>' +
+    linhasHtml + '</table><p style="margin:14px 0 0;font-weight:600">Total: ' + brl(total) + '</p>' +
+    '<p style="color:#4c5f5d;font-size:13px">Depois de pagar, marque a conta como paga na tela Contas a pagar' + (site ? ': <a href="' + esc(site) + '">' + esc(site) + '</a>' : '.') + '</p></div>';
+  const corpo = itens.map(x => '- ' + x.conta.nome + ' · ' + dm(x.vencimento) + ' · ' + (x.conta.valor ? brl(x.conta.valor) : 'a definir') + ' · ' + situacao(x)).join('\n') + '\n\nTotal: ' + brl(total);
+  const vencidas = itens.filter(x => x.dias < 0).length;
+  const assunto = 'Contas a pagar – ' + dm(hoje) + (vencidas ? ' (' + vencidas + ' vencida' + (vencidas > 1 ? 's' : '') + ')' : '');
+  MailApp.sendEmail({ to: para, subject: assunto, body: corpo, htmlBody: html, name: 'Finanças Pessoais' });
+  return 'Lembrete enviado para ' + para + ' com ' + itens.length + ' conta(s).';
+}
+
+function instalarGatilho(hora) {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'lembreteDiario') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('lembreteDiario').timeBased().everyDays(1).atHour(Number(hora) || 7).inTimezone(TZ).create();
+}
+
+// ---------------------------------------------------------------- instalação
+function autorizar() {
+  Object.keys(ABAS).forEach(k => aba(k));
+  const cfg = lerConfig();
+  Object.keys(CONFIG_PADRAO).forEach(k => { if (!linhas('cfg').some(l => l.chave === k)) gravarConfig(k, CONFIG_PADRAO[k]); });
+  segredoSenhas();
+  let msg = '';
+  const U = linhas('usu');
+  if (!U.length) {
+    const senha = senhaAleatoria();
+    gravar('usu', { usuario: 'alexsandro', nome: 'Alexsandro', senha: senha, ativo: 'Sim', provisoria: 'Sim' });
+    msg = 'Login criado. Usuário: alexsandro  |  Senha provisória: ' + senha + '  (troque em Configurações depois de entrar)';
+  } else {
+    let n = 0;
+    U.forEach(u => { if (u.senha && !ehHash(u.senha)) { /* vira código na primeira entrada */ n++; } });
+    msg = 'Logins já existem (' + U.length + '). ' + (n ? n + ' senha(s) em texto: viram código na próxima entrada.' : '');
+  }
+  instalarGatilho(cfg.hora_lembrete || 7);
+  // a aba de usuários fica protegida: só o dono edita
+  try { const p = aba('usu').sh.protect().setDescription('Logins do app'); p.removeEditors(p.getEditors()); } catch (e) {}
+  Logger.log(msg);
+  Logger.log('Lembrete diário instalado às ' + (cfg.hora_lembrete || 7) + 'h (horário de Brasília).');
+  return msg;
+}
+function senhaAleatoria() {
+  const c = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let s = '';
+  for (let i = 0; i < 10; i++) s += c.charAt(Math.floor(Math.random() * c.length));
+  return s;
+}
+
+// ---------------------------------------------------------------- senhas e sessões
+function segredoSenhas() {
+  const props = PropertiesService.getScriptProperties();
+  let s = props.getProperty('SEG_SEGREDO');
+  if (!s) { s = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); props.setProperty('SEG_SEGREDO', s); }
+  return s;
+}
+function ehHash(v) { return /^h1\$\d+\$[0-9a-f]{32}\$[A-Za-z0-9+/=]{40,}$/.test(String(v || '')); }
+function calcularHash(senha, sal, n) {
+  const chave = Utilities.newBlob(segredoSenhas() + ':' + sal).getBytes();
+  let h = Utilities.computeHmacSha256Signature(Utilities.newBlob(sal + ':' + senha).getBytes(), chave);
+  for (let i = 1; i < n; i++) h = Utilities.computeHmacSha256Signature(h, chave);
+  return Utilities.base64Encode(h);
+}
+function hashSenha(senha) {
+  const sal = Utilities.getUuid().replace(/-/g, '');
+  return 'h1$' + SEG.iteracoes + '$' + sal + '$' + calcularHash(String(senha), sal, SEG.iteracoes);
+}
+function iguais(a, b) {
+  a = String(a); b = String(b);
+  let d = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return d === 0;
+}
+function conferirSenha(senha, guardada) {
+  guardada = String(guardada || '').trim();
+  if (!guardada) return false;
+  if (!ehHash(guardada)) return iguais(senha, guardada);
+  const p = guardada.split('$');
+  return iguais(calcularHash(senha, p[2], Number(p[1]) || SEG.iteracoes), p[3]);
+}
+function autenticar(usuario, senha) {
+  if (!usuario || !senha) return null;
+  const us = linhas('usu').find(u => u.usuario.toLowerCase() === usuario);
+  if (!us || us.ativo === 'Não' || !conferirSenha(senha.trim(), us.senha)) return null;
+  if (!ehHash(us.senha)) gravar('usu', { senha: hashSenha(senha.trim()) }, us._row);
+  return { usuario: us.usuario.toLowerCase(), nome: us.nome || us.usuario, provisoria: us.provisoria === 'Sim' };
+}
+function trocarSenha(conta, r) {
+  const nova = String(r.nova || '').trim();
+  if (nova.length < SEG.senhaMin) throw falha('A senha nova precisa ter pelo menos ' + SEG.senhaMin + ' caracteres.');
+  const us = linhas('usu').find(u => u.usuario.toLowerCase() === conta.usuario);
+  if (!us || !conferirSenha(String(r.atual || '').trim(), us.senha)) throw falha('A senha atual não confere.');
+  gravar('usu', { senha: hashSenha(nova), provisoria: 'Não' }, us._row);
+  return 'Senha trocada.';
+}
+function chaveSessao(token) {
+  const d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(token));
+  return 'SESS_' + d.map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('').slice(0, 40);
+}
+function abrirSessao(conta) {
+  const token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  const t = Date.now();
+  limparSessoesVencidas();
+  PropertiesService.getScriptProperties().setProperty(chaveSessao(token), JSON.stringify({ u: conta.usuario, c: t, v: t }));
+  return token;
+}
+function contaDaSessao(token) {
+  if (!/^[0-9a-f]{64}$/.test(String(token || ''))) return null;
+  const k = chaveSessao(token), props = PropertiesService.getScriptProperties();
+  let s; try { s = JSON.parse(props.getProperty(k) || 'null'); } catch (e) { s = null; }
+  if (!s) return null;
+  const t = Date.now();
+  if (t - s.v > SEG.sessaoInativa || t - s.c > SEG.sessaoMax) { props.deleteProperty(k); return null; }
+  const us = linhas('usu').find(u => u.usuario.toLowerCase() === s.u);
+  if (!us || us.ativo === 'Não') { props.deleteProperty(k); return null; }
+  if (t - s.v > 5 * 60e3) { s.v = t; props.setProperty(k, JSON.stringify(s)); }
+  return { usuario: s.u, nome: us.nome || us.usuario };
+}
+function encerrarSessao(token) {
+  if (/^[0-9a-f]{64}$/.test(String(token || ''))) PropertiesService.getScriptProperties().deleteProperty(chaveSessao(token));
+}
+function limparSessoesVencidas() {
+  const props = PropertiesService.getScriptProperties(), all = props.getProperties(), t = Date.now();
+  Object.keys(all).filter(k => k.indexOf('SESS_') === 0).forEach(k => {
+    let s; try { s = JSON.parse(all[k]); } catch (e) { s = null; }
+    if (!s || t - s.v > SEG.sessaoInativa || t - s.c > SEG.sessaoMax) props.deleteProperty(k);
+  });
+}
+// bloqueio por senhas erradas (CacheService: some sozinho)
+function bloqueado(u) {
+  const v = CacheService.getScriptCache().get('BLOQ_' + u.slice(0, 40));
+  if (!v) return 0;
+  const falta = Math.ceil((Number(v) - Date.now()) / 60e3);
+  return falta > 0 ? falta : 0;
+}
+function registrarFalha(u) {
+  const c = CacheService.getScriptCache(), k = 'FAIL_' + u.slice(0, 40);
+  const n = Number(c.get(k) || 0) + 1;
+  c.put(k, String(n), SEG.bloqueioMin * 60);
+  if (n >= SEG.tentativas) { c.put('BLOQ_' + u.slice(0, 40), String(Date.now() + SEG.bloqueioMin * 60e3), SEG.bloqueioMin * 60); c.remove(k); }
+}
+function limparFalhas(u) { CacheService.getScriptCache().remove('FAIL_' + u.slice(0, 40)); }

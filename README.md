@@ -1,110 +1,67 @@
-# Finance IA
+# Finanças Pessoais
 
-Aplicativo de finanças pessoais com inteligência artificial: fluxo de caixa, planejamento, patrimônio, IA financeira e o **IFA (Índice Finance IA)**, a nota de saúde financeira de 0 a 1000.
+App para controlar as finanças pessoais: contas a pagar com vencimento, análise de gastos, DRE mensal, fluxo de caixa, painel de indicadores, dívidas e lançamentos. Funciona no computador e no celular (pode ser instalado como app).
 
-> Estado atual: **fundação técnica (Fase 0)**. Estrutura, tema, navegação, componentes, Firebase, autenticação e PWA. As funcionalidades financeiras chegam nas próximas fases.
+- **Site:** publicado pelo GitHub Pages a partir deste repositório.
+- **Dados:** ficam na planilha do Google "Finanças Pessoais" (abas Lancamentos, Contas, Pagamentos, Dividas, Receitas previstas, Config e Usuarios).
+- **Ligação entre os dois:** o código em `apps-script/Codigo.gs`, instalado na planilha em Extensões → Apps Script.
 
-## Requisitos
+Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
 
-- Node.js 22 ou superior (`.nvmrc`)
-- pnpm 10 (`corepack enable` instala a versão definida em `package.json`)
+## Arquivos
 
-## Como rodar
+| Arquivo | Para que serve |
+|---|---|
+| `index.html`, `estilo.css`, `app.js` | O site |
+| `config.js` | Endereço do Apps Script (link do App da Web, termina em `/exec`) |
+| `manifest.json`, `sw.js`, `icon-*.png` | Instalação como app no celular e no computador |
+| `apps-script/Codigo.gs` | Código que lê e grava na planilha e manda os lembretes por e-mail |
 
-```bash
-pnpm install
-pnpm dev            # http://localhost:3000
-```
+## Instalação (uma vez só)
 
-Sem configuração, o app roda em **modo demonstração**: qualquer e-mail e senha válidos entram e nada é salvo. Para usar o Firebase, escolha uma das opções abaixo.
+1. **Planilha.** Suba o arquivo `Finanças Pessoais - planilha inicial.xlsx` no Google Drive, abra e use **Arquivo → Salvar como Planilhas Google**. Renomeie para "Finanças Pessoais".
+2. **Apps Script.** Na planilha: **Extensões → Apps Script**. Apague o que estiver lá, cole todo o `apps-script/Codigo.gs` e salve.
+3. **Autorizar.** No editor, escolha a função `autorizar` e clique em **Executar**. Aceite as permissões (planilha, envio de e-mail e gatilho diário). O **Registro de execução** mostra o usuário (`alexsandro`) e a **senha provisória**.
+4. **Implantar.** **Implantar → Nova implantação → App da Web**. Executar como: **Eu**. Quem pode acessar: **Qualquer pessoa**. Copie o link que termina em `/exec`.
+5. **config.js.** Cole o link em `config.js`, entre as aspas de `window.FINANCAS_API_URL`, e salve no GitHub.
+6. **GitHub Pages.** No repositório: **Settings → Pages → Branch: main / (root) → Save**. Em um ou dois minutos o site abre em `https://<seu-usuário>.github.io/<repositório>/`.
+7. **Primeira entrada.** Entre com o usuário e a senha provisória, vá em **Configurações**, troque a senha e cadastre o e-mail dos lembretes.
 
-### Opção A: emuladores locais (recomendado para desenvolver)
+## Telas
 
-Não precisa de conta no Google. Requer Java 11 ou superior.
+- **Painel:** resultado, taxa de poupança, renda e gasto médios, contas do próximo mês, peso da renda de clientes, dívidas e reserva, e o gráfico de entradas e saídas por mês.
+- **Contas a pagar:** contas de cada mês com vencimento, parcela e situação (vencida, vence hoje, vence em X dias). Marque como paga na caixa. Embaixo, o cadastro de contas (fixas ou parceladas) e as receitas previstas.
+- **Gastos:** gastos por grupo e categoria, mapa de calor por mês e os 10 maiores gastos.
+- **DRE:** receitas, repasses a prestadores, receita líquida, despesas por grupo, resultado e margem, mês a mês.
+- **Fluxo de caixa:** resultado de cada mês, saldo acumulado e previsão dos próximos meses (receitas previstas menos contas).
+- **Dívidas:** valor original, com desconto e status de cada negociação.
+- **Lançamentos:** incluir, editar e excluir lançamentos, com busca e filtro.
+- **Configurações:** e-mail, antecedência e horário dos lembretes, e troca de senha.
 
-```bash
-pnpm emulators      # Auth, Firestore e Storage; interface em http://127.0.0.1:4000
-```
+O seletor **Período**, no topo, vale para Painel, Gastos, DRE, Fluxo e Lançamentos.
 
-Em `apps/web/.env.local`:
+## Como os lançamentos são classificados
 
-```
-NEXT_PUBLIC_FIREBASE_USE_EMULATORS=true
-```
+Cada lançamento tem um **grupo**, calculado pela categoria:
 
-Os e-mails de verificação e de nova senha aparecem na interface do emulador (aba Authentication).
+- **Receita:** Salário, Clientes e serviços, Arca da Vila, Família (Katia) e Outras entradas.
+- **Despesa:** as demais categorias. Uma **entrada** numa categoria de despesa (estorno, Pix devolvido) abate a despesa.
+- **Reserva:** Reserva / investimento. Não conta como despesa: é dinheiro guardado.
+- **Fora do resultado:** Transferência entre contas e Adiantamento devolvido.
 
-### Opção B: projeto Firebase real
+O valor fica com sinal: entradas positivas, saídas negativas.
 
-1. Crie o projeto no [Console do Firebase](https://console.firebase.google.com), região `southamerica-east1`.
-2. Ative **Authentication** (E-mail/senha e Google), **Firestore** e **Storage**.
-3. Em Configurações do projeto → Seus apps, crie um app da Web e copie as chaves.
-4. `cp apps/web/.env.example apps/web/.env.local` e preencha as variáveis `NEXT_PUBLIC_FIREBASE_*`.
-5. `cp .firebaserc.example .firebaserc` com o ID do projeto e publique as regras:
+## Lembretes por e-mail
 
-```bash
-npx firebase deploy --only firestore:rules,firestore:indexes,storage
-```
+Todo dia, no horário escolhido em Configurações, o Apps Script confere as contas do mês passado, do mês atual e do próximo. Se houver alguma vencida ou vencendo dentro da antecedência escolhida e ainda não marcada como paga, ele manda um e-mail (pela sua conta Google) para o endereço cadastrado. Nos dias sem nada a vencer, não manda nada. O botão **Enviar lembrete agora** testa na hora.
 
-Páginas úteis:
+## Segurança
 
-| Rota                                   | O que é                                              |
-| -------------------------------------- | ---------------------------------------------------- |
-| `/`                                    | Splash: decide o destino conforme a sessão           |
-| `/boas-vindas`, `/entrar`, `/cadastro` | Acesso (somente visitantes)                          |
-| `/inicio`                              | Área logada (exige e-mail confirmado)                |
-| `/dev/componentes`                     | Vitrine dos componentes (somente em desenvolvimento) |
+- **Senhas:** a aba Usuarios guarda só um código da senha (hash com sal e um segredo nas propriedades do script). Uma senha digitada direto na planilha vale uma vez e vira código na primeira entrada.
+- **Sessões:** o aparelho guarda só um código de sessão, nunca a senha. A sessão termina depois de 24 h sem uso ou 30 dias depois da entrada. **Sair** encerra a sessão.
+- **Tentativas:** 5 senhas erradas seguidas bloqueiam o login por 15 minutos.
+- **Dados:** os lançamentos nunca ficam guardados no aparelho; o site busca na planilha a cada abertura.
 
-## Scripts
+## Se mudar o código do Apps Script
 
-| Comando          | O que faz                                                  |
-| ---------------- | ---------------------------------------------------------- |
-| `pnpm dev`       | Servidor de desenvolvimento do app web                     |
-| `pnpm build`     | Build de produção de todos os pacotes                      |
-| `pnpm lint`      | ESLint                                                     |
-| `pnpm typecheck` | Verificação de tipos (TypeScript strict)                   |
-| `pnpm test`      | Testes (Vitest + Testing Library)                          |
-| `pnpm check`     | Lint, tipos e testes de uma vez (use antes de abrir um PR) |
-| `pnpm format`    | Prettier (com ordenação de classes do Tailwind)            |
-
-## Estrutura
-
-```
-finance-ia/
-├── apps/
-│   └── web/                      PWA em Next.js (App Router)
-│       ├── public/icons/         Ícones do PWA
-│       └── src/
-│           ├── app/
-│           │   ├── (auth)/       Telas de acesso e onboarding (layout com painel da marca)
-│           │   ├── (app)/        Área logada (menu lateral, barra superior, barra inferior)
-│           │   ├── layout.tsx    Fontes, metadados, provedores
-│           │   └── manifest.ts   Manifesto do PWA
-│           ├── components/
-│           │   ├── ui/           Componentes básicos do Design System
-│           │   ├── layout/       Estrutura: AppShell, Sidebar, BottomNav, TopBar, menu da conta
-│           │   ├── feedback/     Estados globais: splash, offline, modo demonstração
-│           │   └── pwa/          Registro do service worker
-│           ├── features/         Módulos de funcionalidade (cada um com components, testes, serviços)
-│           │   ├── auth/         Autenticação: provedor, guardas, gateways, formulários
-│           │   └── users/        Perfil do usuário no Firestore
-│           ├── config/           Registro de telas e navegação
-│           ├── hooks/            Hooks globais (conexão, instalação do PWA…)
-│           ├── lib/              Utilitários, variáveis de ambiente, Firebase
-│           ├── providers/        Tema, privacidade (ocultar valores), avisos
-│           └── styles/           Tema visual (tokens do Design System)
-├── firebase/                     Security Rules, índices e testes das regras
-├── packages/
-│   ├── shared/                   Tipos, constantes e utilitários compartilhados (web, API, mobile)
-│   └── config/                   Configurações compartilhadas de TypeScript
-└── docs/adr/                     Registro de decisões de arquitetura
-```
-
-## Stack
-
-Next.js 16 · React 19 · TypeScript 5.9 (strict) · Tailwind CSS 4 · Firebase 12 · Zod 4 · Lucide · Vitest 4 · Turborepo · pnpm.
-
-## Documentação de produto
-
-- Design System: tokens, componentes e regras de uso (artefato no claude.ai).
-- Decisões de arquitetura: [`docs/adr`](docs/adr).
+Cole a versão nova, salve, rode `autorizar` uma vez e use **Implantar → Gerenciar implantações → editar (lápis) → Versão: Nova versão → Implantar**. Assim o link continua o mesmo e o `config.js` não precisa mudar.

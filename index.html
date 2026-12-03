@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3f6f5">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Finanças Pessoais</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css">
+  <script src="config.js"></script>
+</head>
+<body>
+  <!-- ================= ENTRADA ================= -->
+  <main id="tela-login" class="login">
+    <form id="form-login" class="login-card" autocomplete="on">
+      <img src="icon-192.png" alt="" class="login-logo" width="56" height="56">
+      <h1>Finanças Pessoais</h1>
+      <p class="muted">Entre com seu usuário e senha.</p>
+      <label class="campo">Usuário<input id="login-usuario" name="username" autocomplete="username" required autocapitalize="none"></label>
+      <label class="campo">Senha<input id="login-senha" name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primario" type="submit" id="login-botao">Entrar</button>
+      <p class="erro" id="login-erro" hidden></p>
+    </form>
+  </main>
+
+  <!-- ================= APP ================= -->
+  <div id="tela-app" hidden>
+    <header class="topo">
+      <div class="topo-marca"><img src="icon-192.png" alt="" width="32" height="32"><span>Finanças</span></div>
+      <div class="topo-acoes">
+        <label class="periodo">Período
+          <select id="periodo"></select>
+        </label>
+        <button class="btn-texto" id="btn-atualizar" title="Buscar os dados de novo na planilha">Atualizar</button>
+        <button class="btn-texto" id="btn-tema" title="Tema claro ou escuro">Tema</button>
+        <button class="btn-texto" id="btn-sair">Sair</button>
+      </div>
+    </header>
+
+    <nav class="abas" id="abas" role="tablist" aria-label="Seções">
+      <button role="tab" data-tab="painel" class="ativa">Painel</button>
+      <button role="tab" data-tab="contas">Contas a pagar</button>
+      <button role="tab" data-tab="gastos">Gastos</button>
+      <button role="tab" data-tab="dre">DRE</button>
+      <button role="tab" data-tab="fluxo">Fluxo de caixa</button>
+      <button role="tab" data-tab="dividas">Dívidas</button>
+      <button role="tab" data-tab="lancamentos">Lançamentos</button>
+      <button role="tab" data-tab="config">Configurações</button>
+    </nav>
+
+    <div class="aviso" id="aviso-senha" hidden>Você está com uma senha provisória. <a href="#config" data-ir="config">Troque em Configurações</a>.</div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <main class="conteudo">
+      <!-- PAINEL -->
+      <section id="painel" class="pagina">
+        <p class="lead" id="painel-lead"></p>
+        <div class="kpis" id="kpis"></div>
+        <div class="card">
+          <h2>Entradas e saídas, mês a mês</h2>
+          <p class="dica">Embaixo de cada mês aparece quanto sobrou ou faltou. Passe o dedo ou o mouse nas barras para ver os valores.</p>
+          <div class="legenda"><span><i class="sw sw-1"></i>Receitas</span><span><i class="sw sw-2"></i>Despesas</span></div>
+          <div class="grafico" id="g-mensal"></div>
+        </div>
+      </section>
+
+      <!-- CONTAS -->
+      <section id="contas" class="pagina" hidden>
+        <div class="card">
+          <div class="barra"><h2>Contas do mês</h2><select id="mes-contas" aria-label="Mês"></select></div>
+          <div class="resumo" id="contas-resumo"></div>
+          <p class="dica">Marque a caixa quando pagar.</p>
+          <div class="tabela-wrap"><table class="tabela" id="t-contas"><thead><tr><th>Pago</th><th>Vence</th><th>Conta</th><th>Parcela</th><th class="r">Valor</th><th>Situação</th></tr></thead><tbody></tbody></table></div>
+        </div>
+        <div class="card">
+          <h2>Cadastrar ou editar uma conta</h2>
+          <p class="dica">Escolha uma conta para mudar o valor ou o dia, ou "Nova conta". Em parcelas, use 0 para conta fixa.</p>
+          <form id="form-conta" class="form">
+            <label class="campo">Conta<select id="conta-sel"></select></label>
+            <label class="campo">Nome<input id="conta-nome" maxlength="60"></label>
+            <label class="campo">Valor (R$)<input id="conta-valor" inputmode="decimal"></label>
+            <label class="campo">Dia do vencimento<input id="conta-dia" type="number" min="1" max="31"></label>
+            <label class="campo">Parcelas<input id="conta-parcelas" type="number" min="0" max="120" value="0"></label>
+            <label class="campo">Primeiro mês<input id="conta-inicio" type="month"></label>
+            <label class="campo">Categoria<select id="conta-categoria"></select></label>
+            <div class="acoes">
+              <button class="btn primario" type="submit">Salvar conta</button>
+              <button class="btn perigo" type="button" id="conta-excluir" hidden>Remover conta</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <h2>Receitas previstas</h2>
+          <p class="dica">O que você espera receber em cada mês (salário, 13º, clientes). Entra na previsão do Fluxo de caixa.</p>
+          <div class="tabela-wrap"><table class="tabela" id="t-receitas"><thead><tr><th>Mês</th><th>Descrição</th><th class="r">Valor</th><th></th></tr></thead><tbody></tbody></table></div>
+          <form id="form-receita" class="form compacto">
+            <label class="campo">Mês<input id="rec-mes" type="month"></label>
+            <label class="campo">Descrição<input id="rec-desc" maxlength="100"></label>
+            <label class="campo">Valor (R$)<input id="rec-valor" inputmode="decimal"></label>
+            <div class="acoes"><button class="btn" type="submit">Incluir receita</button></div>
+          </form>
+        </div>
+      </section>
+
+      <!-- GASTOS -->
+      <section id="gastos" class="pagina" hidden>
+        <p class="lead" id="gastos-lead"></p>
+        <div class="grade2">
+          <div class="card"><h2>Gastos por grupo</h2><p class="dica">Essenciais: mercado, saúde, transporte, pets, casa e Patricia. "Não identificadas": ajustes de saldo e Pix sem motivo claro.</p><div class="barras" id="g-grupos"></div></div>
+          <div class="card"><h2>Gastos por categoria</h2><p class="dica">Despesas do período escolhido.</p><div class="barras" id="g-categorias"></div></div>
+        </div>
+        <div class="card">
+          <h2>Categoria por mês</h2>
+          <p class="dica">Quanto mais forte a cor, maior o gasto naquele mês.</p>
+          <div class="tabela-wrap"><table class="tabela calor" id="t-calor"><thead></thead><tbody></tbody></table></div>
+        </div>
+        <div class="card">
+          <h2>Os 10 maiores gastos</h2>
+          <div class="tabela-wrap"><table class="tabela" id="t-maiores"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="r">Valor</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- DRE -->
+      <section id="dre" class="pagina" hidden>
+        <div class="card">
+          <h2>DRE mensal</h2>
+          <p class="dica">Demonstração do resultado do período. Repasses são o que você paga a prestadores pelos serviços dos clientes. Role para o lado para ver todos os meses.</p>
+          <div class="tabela-wrap"><table class="tabela dre" id="t-dre"><thead></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- FLUXO -->
+      <section id="fluxo" class="pagina" hidden>
+        <div class="card">
+          <h2>Saldo acumulado no período</h2>
+          <p class="dica">As barras são o resultado de cada mês; a linha soma o que sobrou ou faltou desde o começo do período. Não inclui o saldo que já havia nas contas.</p>
+          <div class="legenda"><span><i class="sw sw-ok"></i>Mês positivo</span><span><i class="sw sw-bad"></i>Mês negativo</span><span><i class="sw-linha"></i>Saldo acumulado</span></div>
+          <div class="grafico" id="g-fluxo"></div>
+        </div>
+        <div class="card">
+          <h2>Fluxo de caixa por mês</h2>
+          <div class="tabela-wrap"><table class="tabela" id="t-fluxo"><thead><tr><th>Mês</th><th class="r">Entradas</th><th class="r">Saídas</th><th class="r">Resultado</th><th class="r">Acumulado</th><th class="r">Reserva</th></tr></thead><tbody></tbody></table></div>
+        </div>
+        <div class="card">
+          <h2>Próximos meses</h2>
+          <p class="dica">Receitas previstas contra as contas cadastradas.</p>
+          <div class="tabela-wrap"><table class="tabela" id="t-previsao"><thead><tr><th>Mês</th><th class="r">Receita prevista</th><th class="r">Contas</th><th class="r">Deve sobrar</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- DÍVIDAS -->
+      <section id="dividas" class="pagina" hidden>
+        <div class="card">
+          <h2>Dívidas em negociação</h2>
+          <div class="resumo" id="dividas-resumo"></div>
+          <p class="dica">Mude o status conforme for negociando. Dívidas pagas saem do total em aberto.</p>
+          <div class="tabela-wrap"><table class="tabela" id="t-dividas"><thead><tr><th>Credor</th><th class="r">Original</th><th class="r">Com desconto</th><th class="r">Desconto</th><th>Pagamento</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- LANÇAMENTOS -->
+      <section id="lancamentos" class="pagina" hidden>
+        <div class="card">
+          <h2 id="lanc-titulo">Novo lançamento</h2>
+          <form id="form-lanc" class="form">
+            <label class="campo">Data<input id="lanc-data" type="date"></label>
+            <label class="campo">Tipo<select id="lanc-tipo"><option>Saída</option><option>Entrada</option></select></label>
+            <label class="campo largo">Descrição<input id="lanc-desc" maxlength="150"></label>
+            <label class="campo">Categoria<select id="lanc-cat"></select></label>
+            <label class="campo">Valor (R$)<input id="lanc-valor" inputmode="decimal"></label>
+            <div class="acoes">
+              <button class="btn primario" type="submit" id="lanc-salvar">Incluir</button>
+              <button class="btn" type="button" id="lanc-cancelar" hidden>Cancelar edição</button>
+              <button class="btn perigo" type="button" id="lanc-excluir" hidden>Excluir</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="barra"><h2>Lançamentos</h2>
+            <select id="filtro-cat" aria-label="Categoria"></select>
+            <input id="filtro-busca" type="search" placeholder="Buscar" aria-label="Buscar">
+            <span class="muted" id="lanc-contagem"></span>
+          </div>
+          <p class="dica">Toque num lançamento para editar.</p>
+          <div class="tabela-wrap alta"><table class="tabela clicavel" id="t-lanc"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th class="r">Valor</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- CONFIGURAÇÕES -->
+      <section id="config" class="pagina" hidden>
+        <div class="card">
+          <h2>Lembretes por e-mail</h2>
+          <p class="dica">Todo dia, no horário escolhido, a planilha manda um e-mail com as contas vencidas ou que vencem nos próximos dias e ainda não foram marcadas como pagas. Nos dias sem nada a vencer, não manda nada.</p>
+          <form id="form-config" class="form">
+            <label class="campo largo">E-mail que recebe os lembretes<input id="cfg-email" type="email" autocomplete="email"></label>
+            <label class="campo">Avisar com quantos dias de antecedência<input id="cfg-dias" type="number" min="0" max="15"></label>
+            <label class="campo">Horário (hora cheia)<input id="cfg-hora" type="number" min="5" max="22"></label>
+            <label class="campo">Lembretes<select id="cfg-ativo"><option>Sim</option><option>Não</option></select></label>
+            <div class="acoes">
+              <button class="btn primario" type="submit">Salvar</button>
+              <button class="btn" type="button" id="cfg-testar">Enviar lembrete agora</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <h2>Trocar senha</h2>
+          <form id="form-senha" class="form">
+            <label class="campo">Senha atual<input id="senha-atual" type="password" autocomplete="current-password"></label>
+            <label class="campo">Senha nova (mínimo 8 caracteres)<input id="senha-nova" type="password" autocomplete="new-password" minlength="8"></label>
+            <div class="acoes"><button class="btn primario" type="submit">Trocar senha</button></div>
+          </form>
+        </div>
+        <div class="card">
+          <h2>Instalar no celular</h2>
+          <p class="dica">No Android (Chrome): menu ⋮ → Instalar app. No iPhone (Safari): Compartilhar → Adicionar à Tela de Início.</p>
+          <p class="muted" id="versao"></p>
+        </div>
+      </section>
+    </main>
+    <div class="carregando" id="carregando" hidden><div class="spinner"></div></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
