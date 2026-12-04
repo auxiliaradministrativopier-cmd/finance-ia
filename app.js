@@ -5,17 +5,26 @@ const CHAVE_SESSAO = 'financas-sessao';
 const CHAVE_TEMA = 'financas-tema';
 const CHAVE_PERIODO = 'financas-periodo';
 
+// Categorias: vêm da aba Categorias da planilha. A lista abaixo é só a reserva para planilhas antigas.
+const CATS_PADRAO = [
+  ['Receita', 'Salário', ''], ['Receita', 'Clientes e serviços', ''], ['Receita', 'Arca da Vila', ''], ['Receita', 'Família (Katia)', ''], ['Receita', 'Outras entradas', ''],
+  ['Despesa', 'Mercado', 'Essenciais'], ['Despesa', 'Saúde', 'Essenciais'], ['Despesa', 'Transporte', 'Essenciais'], ['Despesa', 'Pets', 'Essenciais'],
+  ['Despesa', 'Compras e casa', 'Essenciais'], ['Despesa', 'Patricia (mensal)', 'Essenciais'],
+  ['Despesa', 'Bares, lanches e lazer', 'Estilo de vida'], ['Despesa', 'Cuidados pessoais e academia', 'Estilo de vida'], ['Despesa', 'Assinaturas e ferramentas', 'Estilo de vida'],
+  ['Despesa', 'Prestadores de serviço', 'Repasses a prestadores'], ['Despesa', 'Família (Katia)', 'Família e empréstimos'], ['Despesa', 'Empréstimos', 'Família e empréstimos'],
+  ['Despesa', 'Juros e tarifas', 'Juros e tarifas'], ['Despesa', 'Ajuste de saldo', 'Não identificadas'], ['Despesa', 'Outros', 'Não identificadas'],
+  ['Reserva', 'Reserva / investimento', ''], ['Fora', 'Transferência entre contas', ''], ['Fora', 'Adiantamento devolvido', '']
+].map(([tipo, nome, grupo], i) => ({ id: 'P' + i, tipo, nome, grupo, ativa: 'Sim', ordem: i + 1 }));
+const GRUPOS_DESPESA = ['Essenciais', 'Estilo de vida', 'Repasses a prestadores', 'Família e empréstimos', 'Juros e tarifas', 'Não identificadas'];
+const TIPOS_CAT = { Receita: 'Receita', Despesa: 'Despesa', Reserva: 'Guardar (reserva)', Fora: 'Fora do resultado' };
+const listaCats = () => ((S.dados && S.dados.categorias && S.dados.categorias.length) ? S.dados.categorias : CATS_PADRAO).slice().sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+const nomesCats = (tipo, todas) => listaCats().filter((c) => c.tipo === tipo && (todas || c.ativa !== 'Não')).map((c) => c.nome);
 const CATEGORIAS = {
-  despesa: ['Mercado', 'Saúde', 'Transporte', 'Pets', 'Compras e casa', 'Patricia (mensal)', 'Bares, lanches e lazer', 'Cuidados pessoais e academia',
-    'Assinaturas e ferramentas', 'Prestadores de serviço', 'Família (Katia)', 'Empréstimos', 'Juros e tarifas', 'Ajuste de saldo', 'Outros'],
-  receita: ['Salário', 'Clientes e serviços', 'Arca da Vila', 'Família (Katia)', 'Outras entradas'],
-  outras: ['Reserva / investimento', 'Transferência entre contas', 'Adiantamento devolvido']
+  get despesa() { return nomesCats('Despesa'); },
+  get receita() { return nomesCats('Receita'); },
+  get outras() { return nomesCats('Reserva').concat(nomesCats('Fora')); },
 };
-const GRUPO_DE = {
-  'Mercado': 'Essenciais', 'Saúde': 'Essenciais', 'Transporte': 'Essenciais', 'Pets': 'Essenciais', 'Compras e casa': 'Essenciais', 'Patricia (mensal)': 'Essenciais',
-  'Bares, lanches e lazer': 'Estilo de vida', 'Cuidados pessoais e academia': 'Estilo de vida', 'Assinaturas e ferramentas': 'Estilo de vida',
-  'Prestadores de serviço': 'Repasses a prestadores', 'Família (Katia)': 'Família e empréstimos', 'Empréstimos': 'Família e empréstimos', 'Juros e tarifas': 'Juros e tarifas'
-};
+const grupoDaCat = (nome) => { const c = listaCats().find((x) => x.tipo === 'Despesa' && x.nome === nome); return c && c.grupo ? c.grupo : 'Não identificadas'; };
 const STATUS_DIVIDA = ['AGUARDANDO', 'NEGOCIANDO', 'ACORDO FEITO', 'PAGA'];
 
 const S = { token: '', nome: '', dados: null, periodo: 'tudo', mesContas: '', filtroCat: '', busca: '', editLanc: '', contaSel: '' };
@@ -79,7 +88,7 @@ function toast(msg, erro) {
   clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, erro ? 6000 : 3000);
 }
 
-function normalizar(d) { if (d) { d.provisionamentos = d.provisionamentos || []; d.receber = d.receber || []; d.receitas = d.receitas || []; } return d; }
+function normalizar(d) { if (d) { d.provisionamentos = d.provisionamentos || []; d.receber = d.receber || []; d.receitas = d.receitas || []; d.categorias = d.categorias || []; } return d; }
 
 // ---------------------------------------------------------------- sessão
 const guardar = () => { try { localStorage.setItem(CHAVE_SESSAO, JSON.stringify({ token: S.token, nome: S.nome })); } catch (e) {} };
@@ -204,7 +213,7 @@ function calcular() {
   const categorias = agrupar('Despesa', -1);
   const origens = agrupar('Receita', 1);
   const g = {}; let gt = 0;
-  categorias.forEach((c) => { const k = GRUPO_DE[c.categoria] || 'Não identificadas'; g[k] = (g[k] || 0) + c.total; gt += c.total; });
+  categorias.forEach((c) => { const k = grupoDaCat(c.categoria); g[k] = (g[k] || 0) + c.total; gt += c.total; });
   const grupos = Object.entries(g).map(([categoria, v]) => ({ categoria, total: r2(v), part: gt ? Math.round((v / gt) * 1000) / 10 : 0 })).sort((a, b) => b.total - a.total);
 
   const catMes = categorias.map((c) => {
@@ -228,20 +237,20 @@ function calcular() {
 
   // DRE
   const sm = (grupo, cats, mes) => P.reduce((s, l) => (l.grupo === grupo && (!mes || l.mes === mes) && (!cats || cats.includes(l.categoria)) ? s + (grupo === 'Receita' ? l.valor : -l.valor) : s), 0);
-  const ESS = ['Mercado', 'Saúde', 'Transporte', 'Pets', 'Compras e casa', 'Patricia (mensal)'];
-  const EST = ['Bares, lanches e lazer', 'Cuidados pessoais e academia', 'Assinaturas e ferramentas'];
-  const NID_EXCL = new Set([].concat(ESS, EST, ['Prestadores de serviço', 'Família (Katia)', 'Empréstimos', 'Juros e tarifas']));
-  const nidCats = Array.from(new Set(P.filter((l) => l.grupo === 'Despesa' && !NID_EXCL.has(l.categoria)).map((l) => l.categoria)));
-  const recOutras = Array.from(new Set(P.filter((l) => l.grupo === 'Receita' && !['Salário', 'Clientes e serviços', 'Arca da Vila', 'Família (Katia)'].includes(l.categoria)).map((l) => l.categoria)));
-  const L_ = [
-    ['rec', 'Receitas', 'grupo', 'Receita', null], ['', 'Salário', 'item', 'Receita', ['Salário']], ['', 'Clientes e serviços', 'item', 'Receita', ['Clientes e serviços']],
-    ['', 'Arca da Vila', 'item', 'Receita', ['Arca da Vila']], ['', 'Família (Katia)', 'item', 'Receita', ['Família (Katia)']], ['', 'Outras entradas', 'item', 'Receita', recOutras],
-    ['rep', '(−) Repasses a prestadores', 'grupo', 'Despesa', ['Prestadores de serviço']], ['liq', '= Receita líquida', 'total'],
-    ['ess', '(−) Despesas essenciais', 'grupo', 'Despesa', ESS]].concat(ESS.map((c) => ['', c, 'item', 'Despesa', [c]]),
-    [['est', '(−) Estilo de vida', 'grupo', 'Despesa', EST]], EST.map((c) => ['', c, 'item', 'Despesa', [c]]),
-    [['fam', '(−) Família e empréstimos', 'grupo', 'Despesa', ['Família (Katia)', 'Empréstimos']], ['jur', '(−) Juros e tarifas', 'grupo', 'Despesa', ['Juros e tarifas']],
-      ['nid', '(−) Não identificadas', 'grupo', 'Despesa', nidCats], ['res', '= Resultado do mês', 'total'], ['mar', 'Margem (resultado ÷ receitas)', 'pct'],
-      ['', 'Guardado no fundo de reserva', 'info', 'Reserva', null]]);
+  const catsPer = (grupo) => Array.from(new Set(P.filter((l) => l.grupo === grupo).map((l) => l.categoria)));
+  const recCats = Array.from(new Set(CATEGORIAS.receita.concat(catsPer('Receita'))));
+  const despPorGrupo = {};
+  Array.from(new Set(CATEGORIAS.despesa.concat(catsPer('Despesa')))).forEach((c) => { const g = grupoDaCat(c); (despPorGrupo[g] = despPorGrupo[g] || []).push(c); });
+  const TITULO_G = { 'Essenciais': '(−) Despesas essenciais', 'Estilo de vida': '(−) Estilo de vida', 'Família e empréstimos': '(−) Família e empréstimos', 'Juros e tarifas': '(−) Juros e tarifas', 'Não identificadas': '(−) Não identificadas' };
+  const gruposDre = GRUPOS_DESPESA.filter((g) => g !== 'Repasses a prestadores');
+  let L_ = [['rec', 'Receitas', 'grupo', 'Receita', recCats]].concat(recCats.map((c) => ['', c, 'item', 'Receita', [c]]),
+    [['rep', '(−) Repasses a prestadores', 'grupo', 'Despesa', despPorGrupo['Repasses a prestadores'] || []], ['liq', '= Receita líquida', 'total']]);
+  gruposDre.forEach((g) => {
+    const cs = despPorGrupo[g] || [];
+    L_.push(['g:' + g, TITULO_G[g] || '(−) ' + g, 'grupo', 'Despesa', cs]);
+    if (cs.length > 1) cs.forEach((c) => L_.push(['', c, 'item', 'Despesa', [c]]));
+  });
+  L_ = L_.concat([['res', '= Resultado do mês', 'total'], ['mar', 'Margem (resultado ÷ receitas)', 'pct'], ['', 'Guardado no fundo de reserva', 'info', 'Reserva', null]]);
   const cols = meses.concat(['total']);
   const V = {};
   const dre = L_.map(([k, linha, nivel, grupo, cats]) => {
@@ -252,7 +261,7 @@ function calcular() {
   });
   cols.forEach((m) => {
     V.liq[m] = r2(V.rec[m] - V.rep[m]);
-    V.res[m] = r2(V.liq[m] - V.ess[m] - V.est[m] - V.fam[m] - V.jur[m] - V.nid[m]);
+    V.res[m] = r2(V.liq[m] - gruposDre.reduce((s, g) => s + V['g:' + g][m], 0));
     V.mar[m] = V.rec[m] ? Math.round((V.res[m] / V.rec[m]) * 1000) / 10 : 0;
   });
 
@@ -369,7 +378,7 @@ function renderContas() {
   $('conta-sel').innerHTML = '<option value="">Nova conta</option>' + cs.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.nome + ' · dia ' + c.dia + (c.ativa === 'Não' ? ' (inativa)' : '')) + '</option>').join('');
   if (!cs.some((c) => c.id === S.contaSel)) S.contaSel = '';
   $('conta-sel').value = S.contaSel;
-  $('conta-categoria').innerHTML = '<option value=""></option>' + CATEGORIAS.despesa.concat(['Reserva / investimento']).map((c) => '<option>' + esc(c) + '</option>').join('');
+  $('conta-categoria').innerHTML = '<option value=""></option>' + CATEGORIAS.despesa.concat(nomesCats('Reserva')).map((c) => '<option>' + esc(c) + '</option>').join('');
   preencherConta();
 }
 function preencherConta() {
@@ -429,7 +438,7 @@ function renderReceber() {
       '</td><td><select data-receber-status="' + esc(x.id) + '" aria-label="Status">' + ['A receber', 'Recebido', 'Cancelado'].map((st) => '<option' + (st === x.status ? ' selected' : '') + '>' + st + '</option>').join('') + '</select></td><td><span class="chip ' + cls + '">' + esc(sit) + '</span></td></tr>';
   }).join('') : '<tr><td colspan="6" class="vazio">Nada aqui.</td></tr>';
   $('lista-clientes').innerHTML = Array.from(new Set(L.map((x) => x.cliente))).sort().map((c) => '<option value="' + esc(c) + '">').join('');
-  if (!$('rec-cat').options.length) { $('rec-cat').innerHTML = CATEGORIAS.receita.map((c) => '<option>' + esc(c) + '</option>').join(''); $('rec-cat').value = 'Clientes e serviços'; }
+  { const atual = $('rec-cat').value; $('rec-cat').innerHTML = CATEGORIAS.receita.map((c) => '<option>' + esc(c) + '</option>').join(''); $('rec-cat').value = atual && CATEGORIAS.receita.includes(atual) ? atual : (CATEGORIAS.receita.includes('Clientes e serviços') ? 'Clientes e serviços' : CATEGORIAS.receita[0] || ''); }
   if (!REC.edit && !$('rec-venc').value) $('rec-venc').value = h;
 }
 function editarReceber(id) {
@@ -521,7 +530,7 @@ $('t-dividas').addEventListener('change', (e) => { const s = e.target.closest('[
 
 // ---------------------------------------------------------------- lançamentos
 function categoriasDoTipo(tipo) {
-  return tipo === 'Entrada' ? CATEGORIAS.receita.concat(['Transferência entre contas', 'Adiantamento devolvido'], CATEGORIAS.despesa.map((c) => c)) : CATEGORIAS.despesa.concat(CATEGORIAS.outras);
+  return tipo === 'Entrada' ? CATEGORIAS.receita.concat(nomesCats('Fora'), nomesCats('Reserva'), CATEGORIAS.despesa) : CATEGORIAS.despesa.concat(CATEGORIAS.outras);
 }
 function preencherCatsLanc(sel) {
   const tipo = $('lanc-tipo').value, cats = Array.from(new Set(categoriasDoTipo(tipo)));
@@ -542,7 +551,7 @@ function renderLancamentos() {
   $('t-lanc').tBodies[0].innerHTML = mostrar.length ? mostrar.map((l) => '<tr data-lanc="' + esc(l.id) + '"><td>' + esc(F.data(l.data)) + '</td><td>' + esc(l.descricao) + '</td><td><span class="chip">' + esc(l.categoria) +
     '</span></td><td class="r ' + (l.valor > 0 ? 'pos' : '') + '">' + esc(F.sinal(l.valor)) + '</td></tr>').join('') + (lista.length > 500 ? '<tr><td colspan="4" class="vazio">Mostrando 500 de ' + lista.length + '. Use a busca ou o período.</td></tr>' : '')
     : '<tr><td colspan="4" class="vazio">Nenhum lançamento.</td></tr>';
-  if (!S.editLanc) { if (!$('lanc-data').value) $('lanc-data').value = hoje(); if (!$('lanc-cat').options.length) preencherCatsLanc(); }
+  if (!S.editLanc) { if (!$('lanc-data').value) $('lanc-data').value = hoje(); preencherCatsLanc($('lanc-cat').value); }
 }
 function editarLanc(id) {
   const l = S.dados.lancamentos.find((x) => x.id === id);
@@ -613,7 +622,9 @@ $('arquivo-extrato').addEventListener('change', async (e) => {
     IMP.formato = r.formato;
     IMP.itens = r.itens.sort((a, b) => (a.data < b.data ? -1 : a.data > b.data ? 1 : 0)).map((x, i) => {
       const dup = existentes.has(chave(x.data, x.valor, x.descricao)) || fracas.has(chaveFraca(x.data, x.valor));
-      return Object.assign(x, { n: i, categoria: window.Extrato.sugerir(x.descricao, x.valor, aprendido), incluir: !dup, duplicado: dup });
+      let cat = window.Extrato.sugerir(x.descricao, x.valor, aprendido);
+      if (!todasCategorias().includes(cat)) cat = x.valor > 0 ? (CATEGORIAS.receita.includes('Outras entradas') ? 'Outras entradas' : CATEGORIAS.receita[0]) : (CATEGORIAS.despesa.includes('Outros') ? 'Outros' : CATEGORIAS.despesa[0]);
+      return Object.assign(x, { n: i, categoria: cat, incluir: !dup, duplicado: dup });
     });
     $('importar-origem').value = (arq.name.match(/ita[uú]|nubank|nu ?pagamentos|inter|bradesco|santander|caixa|c6|banco do brasil|bb|picpay|mercado ?pago/i) || [''])[0].replace(/^./, (c) => c.toUpperCase());
     renderImportar();
@@ -661,8 +672,10 @@ $('importar-confirmar').addEventListener('click', () => {
 
 // ---------------------------------------------------------------- provisionamentos
 const PROV = { ano: '', valores: {}, sujo: false };
-const SECOES_PROV = [['Receita', 'Receitas', () => CATEGORIAS.receita.filter((c) => c !== 'Família (Katia)').concat(['Família (Katia)'])],
-  ['Despesa', 'Despesas', () => CATEGORIAS.despesa.filter((c) => c !== 'Ajuste de saldo')], ['Reserva', 'Guardar', () => ['Reserva / investimento']]];
+// linhas do provisionamento: categorias ativas e, mesmo inativas, as que já têm valor no ano
+const catsComValor = (tipo) => Array.from(new Set(Object.keys(PROV.valores).filter((k) => k.startsWith(tipo + '|')).map((k) => k.split('|')[1])));
+const linhasProv = (tipo) => Array.from(new Set(nomesCats(tipo).filter((c) => !(tipo === 'Despesa' && c === 'Ajuste de saldo')).concat(catsComValor(tipo))));
+const SECOES_PROV = [['Receita', 'Receitas', () => linhasProv('Receita')], ['Despesa', 'Despesas', () => linhasProv('Despesa')], ['Reserva', 'Guardar', () => linhasProv('Reserva')]];
 const pk = (tipo, cat, mes) => tipo + '|' + cat + '|' + mes;
 const mesesDoAno = (ano) => Array.from({ length: 12 }, (_, i) => ano + '-' + String(i + 1).padStart(2, '0'));
 function carregarProv(ano) {
@@ -676,8 +689,91 @@ function renderProvisao() {
   else if (!PROV.sujo) carregarProv(PROV.ano);
   $('prov-ano').innerHTML = anos.map((a) => '<option>' + a + '</option>').join('');
   $('prov-ano').value = PROV.ano;
+  preencherEditor();
   desenharProv();
+  renderCategorias();
 }
+function preencherEditor() {
+  const meses = mesesDoAno(PROV.ano), nomes = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  ['ed-de', 'ed-ate'].forEach((id, i) => {
+    const v = $(id).value, sel = $(id);
+    sel.innerHTML = meses.map((m, k) => '<option value="' + m + '">' + nomes[k] + '/' + PROV.ano.slice(2) + '</option>').join('');
+    sel.value = v && v.slice(0, 4) === PROV.ano ? v : meses[i ? 11 : 0];
+  });
+  const tipo = $('ed-tipo').value, atual = $('ed-cat').value, cats = linhasProv(tipo);
+  $('ed-cat').innerHTML = cats.map((c) => '<option>' + esc(c) + '</option>').join('');
+  if (cats.includes(atual)) $('ed-cat').value = atual;
+}
+function aplicarEditor(modo) {
+  const tipo = $('ed-tipo').value, cat = $('ed-cat').value, de = $('ed-de').value, ate = $('ed-ate').value;
+  if (!cat) return toast('Escolha a categoria.', true);
+  if (de > ate) return toast('O mês inicial é depois do final.', true);
+  const v = modo === 'zerar' ? 0 : numBr($('ed-valor').value);
+  if (modo !== 'zerar' && (isNaN(v) || v <= 0)) return toast('Informe o valor por mês.', true);
+  const meses = mesesDoAno(PROV.ano).filter((m) => m >= de && m <= ate);
+  meses.forEach((m) => {
+    const k = pk(tipo, cat, m);
+    const novo = modo === 'somar' ? r2((PROV.valores[k] || 0) + v) : v;
+    if (novo) PROV.valores[k] = novo; else delete PROV.valores[k];
+  });
+  PROV.sujo = true; desenharProv();
+  toast((modo === 'zerar' ? 'Zerado' : modo === 'somar' ? 'Somado' : 'Aplicado') + ' em ' + meses.length + (meses.length === 1 ? ' mês' : ' meses') + ' de ' + cat + '. Clique em Salvar provisionamento para gravar.');
+}
+$('ed-tipo').addEventListener('change', () => { $('ed-cat').value = ''; preencherEditor(); });
+$('ed-aplicar').addEventListener('click', () => aplicarEditor('aplicar'));
+$('ed-somar').addEventListener('click', () => aplicarEditor('somar'));
+$('ed-zerar').addEventListener('click', () => aplicarEditor('zerar'));
+$('t-prov').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-linha]'); if (!b) return;
+  const [tipo, cat] = b.dataset.linha.split('|');
+  $('ed-tipo').value = tipo; preencherEditor(); $('ed-cat').value = cat;
+  const vals = mesesDoAno(PROV.ano).map((m) => PROV.valores[pk(tipo, cat, m)] || 0).filter(Boolean);
+  $('ed-valor').value = vals.length ? F.num2(vals[0]) : '';
+  $('prov-editor').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('ed-valor').focus();
+});
+
+// ---------------------------------------------------------------- categorias
+const CAT = { edit: '', filtro: '' };
+function usoCats() {
+  const u = {}, gt = { Receita: 'Receita', Despesa: 'Despesa', Reserva: 'Reserva', 'Fora do resultado': 'Fora' };
+  S.dados.lancamentos.forEach((l) => { const k = (gt[l.grupo] || '') + '|' + l.categoria; u[k] = (u[k] || 0) + 1; });
+  return u;
+}
+function renderCategorias() {
+  const u = usoCats(), lista = listaCats().filter((c) => !CAT.filtro || c.tipo === CAT.filtro);
+  const semPlanilha = !(S.dados.categorias && S.dados.categorias.length);
+  $('t-cats').tBodies[0].innerHTML = lista.map((c) => '<tr data-cat="' + esc(c.id) + '" class="' + (c.ativa === 'Não' ? 'pago' : '') + '"><td class="nome">' + esc(c.nome) + '</td><td>' + esc(TIPOS_CAT[c.tipo] || c.tipo) + '</td><td>' + esc(c.grupo || '—') +
+    '</td><td>' + (c.ativa === 'Não' ? '<span class="chip">Não</span>' : '<span class="chip ok">Sim</span>') + '</td><td class="r">' + (u[c.tipo + '|' + c.nome] || 0) + '</td></tr>').join('') +
+    (semPlanilha ? '<tr><td colspan="5" class="vazio">Atualize o código do Apps Script para a versão 1.3 para poder editar as categorias.</td></tr>' : '');
+  $('cat-grupo-campo').hidden = $('cat-tipo').value !== 'Despesa';
+}
+function editarCat(id) {
+  const c = (S.dados.categorias || []).find((x) => x.id === id);
+  CAT.edit = c ? id : '';
+  $('cat-titulo').textContent = c ? 'Editar categoria' : 'Nova categoria';
+  $('cat-salvar').textContent = c ? 'Salvar alterações' : 'Incluir categoria';
+  $('cat-cancelar').hidden = !c; $('cat-excluir').hidden = !c;
+  $('cat-nome').value = c ? c.nome : ''; $('cat-tipo').value = c ? c.tipo : 'Despesa'; $('cat-tipo').disabled = !!c;
+  $('cat-grupo').value = c && c.grupo ? c.grupo : 'Essenciais'; $('cat-ativa').value = c ? (c.ativa === 'Não' ? 'Não' : 'Sim') : 'Sim';
+  $('cat-grupo-campo').hidden = $('cat-tipo').value !== 'Despesa';
+  if (c) $('form-cat').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+$('cat-filtro').addEventListener('change', (e) => { CAT.filtro = e.target.value; renderCategorias(); });
+$('cat-tipo').addEventListener('change', () => { $('cat-grupo-campo').hidden = $('cat-tipo').value !== 'Despesa'; });
+$('t-cats').addEventListener('click', (e) => { const tr = e.target.closest('[data-cat]'); if (tr) editarCat(tr.dataset.cat); });
+$('cat-cancelar').addEventListener('click', () => editarCat(''));
+$('cat-excluir').addEventListener('click', () => {
+  const c = (S.dados.categorias || []).find((x) => x.id === CAT.edit); if (!c) return;
+  if (confirm('Excluir a categoria "' + c.nome + '"? Só é possível se nenhum lançamento, conta ou provisionamento usar ela.')) acao('categoriaExcluir', { id: c.id }).then(() => editarCat('')).catch(() => {});
+});
+$('form-cat').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const c = (S.dados.categorias || []).find((x) => x.id === CAT.edit), nome = $('cat-nome').value.trim();
+  if (!nome) return toast('Informe o nome.', true);
+  if (PROV.sujo && c && c.nome !== nome) return toast('Salve o provisionamento antes de renomear uma categoria.', true);
+  if (c && c.nome !== nome && !confirm('Renomear "' + c.nome + '" para "' + nome + '"? Os lançamentos, contas e provisionamentos com esse nome mudam junto.')) return;
+  acao('categoriaSalvar', { item: { id: CAT.edit, nome, tipo: $('cat-tipo').value, grupo: $('cat-grupo').value, ativa: $('cat-ativa').value } }).then(() => editarCat('')).catch(() => {});
+});
 function totaisProv() {
   const meses = mesesDoAno(PROV.ano), t = {};
   meses.forEach((m) => { t[m] = { Receita: 0, Despesa: 0, Reserva: 0 }; });
@@ -692,7 +788,8 @@ function desenharProv() {
     html += '<tr class="secao"><td class="fixa">' + titulo + '</td><td colspan="13"></td></tr>';
     cats().forEach((c) => {
       let tot = 0;
-      html += '<tr><td class="fixa">' + esc(c) + '</td>' + meses.map((m) => {
+      const inativa = !nomesCats(tipo).includes(c);
+      html += '<tr class="' + (inativa ? 'inativa' : '') + '"><td class="fixa"><button type="button" class="linha-ed" data-linha="' + esc(tipo + '|' + c) + '" title="Editar esta linha">' + esc(c) + (inativa ? ' (inativa)' : '') + '</button></td>' + meses.map((m) => {
         const v = PROV.valores[pk(tipo, c, m)] || 0; tot += v;
         return '<td><input inputmode="decimal" data-prov="' + esc(pk(tipo, c, m)) + '" value="' + (v ? esc(F.num2(v)) : '') + '" aria-label="' + esc(c + ' em ' + m) + '"></td>';
       }).join('') + '<td class="r" data-prov-tot="' + esc(tipo + '|' + c) + '">' + esc(F.brl(tot)) + '</td></tr>';
@@ -778,13 +875,13 @@ $('prov-contas').addEventListener('click', () => {
   let n = 0;
   const somaMes = {};
   mesesDoAno(PROV.ano).forEach((m) => agendaDoMes(m).forEach((x) => {
-    const cat = x.conta.categoria || 'Outros', tipo = cat === 'Reserva / investimento' ? 'Reserva' : 'Despesa';
+    const cat = x.conta.categoria || 'Outros', tipo = nomesCats('Reserva', true).includes(cat) ? 'Reserva' : 'Despesa';
     const k = pk(tipo, cat, m); somaMes[k] = (somaMes[k] || 0) + (Number(x.conta.valor) || 0);
   }));
   Object.entries(somaMes).forEach(([k, v]) => { if (v) { PROV.valores[k] = r2(v); n++; } });
   const recMes = {};
   mesesDoAno(PROV.ano).forEach((m) => S.dados.receber.filter((r) => r.mes === m && r.status !== 'Cancelado').forEach((r) => {
-    const cat = CATEGORIAS.receita.includes(r.categoria) ? r.categoria : 'Outras entradas', k = pk('Receita', cat, m);
+    const cat = nomesCats('Receita', true).includes(r.categoria) ? r.categoria : (CATEGORIAS.receita.includes('Outras entradas') ? 'Outras entradas' : CATEGORIAS.receita[0]), k = pk('Receita', cat, m);
     recMes[k] = r2((recMes[k] || 0) + Number(r.valor));
   }));
   Object.entries(recMes).forEach(([k, v]) => { PROV.valores[k] = v; n++; });

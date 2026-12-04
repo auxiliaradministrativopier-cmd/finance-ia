@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="estilo.css?v=4">
-  <script src="config.js?v=4"></script>
+  <link rel="stylesheet" href="estilo.css?v=5">
+  <script src="config.js?v=5"></script>
 </head>
 <body>
   <!-- ================= ENTRADA ================= -->
@@ -187,8 +187,41 @@
             <button class="btn" type="button" id="prov-limpar">Limpar o ano</button>
             <button class="btn primario" type="button" id="prov-salvar">Salvar provisionamento</button>
           </div>
+          <div class="editor-prov" id="prov-editor">
+            <h3>Editar despesas e receitas</h3>
+            <p class="dica">Escolha a linha, o valor e de qual mês até qual mês. Ex.: Saúde, R$ 380, de jan a dez. Depois clique em Salvar provisionamento.</p>
+            <div class="form">
+              <label class="campo">Tipo<select id="ed-tipo"><option value="Despesa">Despesa</option><option value="Receita">Receita</option><option value="Reserva">Guardar</option></select></label>
+              <label class="campo">Categoria<select id="ed-cat"></select></label>
+              <label class="campo">Valor por mês (R$)<input id="ed-valor" inputmode="decimal" placeholder="0,00"></label>
+              <label class="campo">De<select id="ed-de"></select></label>
+              <label class="campo">Até<select id="ed-ate"></select></label>
+              <div class="acoes">
+                <button class="btn primario" type="button" id="ed-aplicar">Aplicar nos meses</button>
+                <button class="btn" type="button" id="ed-somar">Somar ao que já tem</button>
+                <button class="btn perigo" type="button" id="ed-zerar">Zerar esses meses</button>
+              </div>
+            </div>
+          </div>
           <div class="kpis prov-kpis" id="prov-kpis"></div>
           <div class="tabela-wrap"><table class="tabela prov" id="t-prov"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
+        </div>
+        <div class="card" id="categorias-card">
+          <div class="barra"><h2>Categorias</h2><select id="cat-filtro" aria-label="Tipo"><option value="">Todas</option><option value="Receita">Receitas</option><option value="Despesa">Despesas</option><option value="Reserva">Guardar</option><option value="Fora">Fora do resultado</option></select></div>
+          <p class="dica">Inclua, renomeie ou desative categorias. Elas valem para o app inteiro: lançamentos, importação de extrato, contas, gastos, DRE e provisionamento. Ao renomear, os lançamentos antigos mudam junto. Toque numa categoria para editar.</p>
+          <div class="tabela-wrap"><table class="tabela clicavel" id="t-cats"><thead><tr><th>Nome</th><th>Tipo</th><th>Grupo</th><th>Ativa</th><th class="r">Lançamentos</th></tr></thead><tbody></tbody></table></div>
+          <h3 id="cat-titulo" class="sub">Nova categoria</h3>
+          <form id="form-cat" class="form">
+            <label class="campo">Nome<input id="cat-nome" maxlength="60"></label>
+            <label class="campo">Tipo<select id="cat-tipo"><option value="Despesa">Despesa</option><option value="Receita">Receita</option><option value="Reserva">Guardar (reserva)</option><option value="Fora">Fora do resultado</option></select></label>
+            <label class="campo" id="cat-grupo-campo">Grupo (para gastos e DRE)<select id="cat-grupo"><option>Essenciais</option><option>Estilo de vida</option><option>Repasses a prestadores</option><option>Família e empréstimos</option><option>Juros e tarifas</option><option>Não identificadas</option></select></label>
+            <label class="campo">Ativa<select id="cat-ativa"><option>Sim</option><option>Não</option></select></label>
+            <div class="acoes">
+              <button class="btn primario" type="submit" id="cat-salvar">Incluir categoria</button>
+              <button class="btn" type="button" id="cat-cancelar" hidden>Cancelar edição</button>
+              <button class="btn perigo" type="button" id="cat-excluir" hidden>Excluir</button>
+            </div>
+          </form>
         </div>
         <div class="card">
           <h2>Previsto x realizado</h2>
@@ -289,7 +322,7 @@
     <div class="carregando" id="carregando" hidden><div class="spinner"></div></div>
   </div>
 
-  <script src="importar.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="importar.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

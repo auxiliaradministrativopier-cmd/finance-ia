@@ -3,7 +3,7 @@
 App para controlar as finanças pessoais: contas a pagar com vencimento, análise de gastos, DRE mensal, fluxo de caixa, painel de indicadores, dívidas e lançamentos. Funciona no computador e no celular (pode ser instalado como app).
 
 - **Site:** publicado pelo GitHub Pages a partir deste repositório.
-- **Dados:** ficam na planilha do Google "Finanças Pessoais" (abas Lancamentos, Contas, Pagamentos, Dividas, Receitas previstas, A receber, Provisionamentos, Config e Usuarios; as abas novas são criadas sozinhas no primeiro uso. A aba Receitas previstas, das versões antigas, não é mais usada).
+- **Dados:** ficam na planilha do Google "Finanças Pessoais" (abas Lancamentos, Contas, Pagamentos, Dividas, Receitas previstas, A receber, Provisionamentos, Categorias, Config e Usuarios; as abas novas são criadas sozinhas no primeiro uso. A aba Receitas previstas, das versões antigas, não é mais usada).
 - **Ligação entre os dois:** o código em `apps-script/Codigo.gs`, instalado na planilha em Extensões → Apps Script.
 
 Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
@@ -36,7 +36,8 @@ Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
 - **Gastos:** gastos por grupo e categoria, mapa de calor por mês e os 10 maiores gastos.
 - **DRE:** receitas, repasses a prestadores, receita líquida, despesas por grupo, resultado e margem, mês a mês.
 - **Fluxo de caixa:** resultado de cada mês, saldo acumulado e previsão dos próximos meses (receitas previstas menos contas).
-- **Provisionamentos:** planejamento mês a mês por categoria (receitas, despesas e quanto guardar), com saldo do mês e acumulado, preenchimento pela média ou pelas contas cadastradas, e previsto x realizado.
+- **Provisionamentos:** planejamento mês a mês por categoria (receitas, despesas e quanto guardar), com saldo do mês e acumulado, preenchimento pela média ou pelas contas cadastradas, editor para lançar um valor de um mês até outro, e previsto x realizado.
+- **Categorias** (dentro de Provisionamentos): incluir, renomear, mudar o grupo e desativar categorias. Ficam na aba Categorias da planilha e valem para o app inteiro; ao renomear, lançamentos, contas, a receber e provisionamentos mudam junto.
 - **Dívidas:** valor original, com desconto e status de cada negociação.
 - **Lançamentos:** importar extrato bancário (OFX ou CSV), incluir, editar e excluir lançamentos, com busca e filtro. Na importação, o app sugere a categoria (pelas regras e pelo que você já classificou antes), marca o que já está cadastrado e só grava o que você confirmar. O arquivo do extrato é lido no aparelho e não é guardado.
 - **Configurações:** e-mail, antecedência e horário dos lembretes, e troca de senha.

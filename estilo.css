@@ -174,3 +174,12 @@ a { color: var(--brand); }
 .tabela.prov tr.secao td { background: var(--sunken); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-muted); }
 .tabela.prov tfoot td { font-weight: 600; background: var(--sunken); border-top: 1px solid var(--line); }
 .tabela.prov td.fixa { min-width: 170px; }
+
+/* editor do provisionamento e categorias */
+.editor-prov { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 4px 0 14px; background: var(--sunken); }
+.editor-prov h3, .sub { font-family: Sora, system-ui, sans-serif; font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+.sub { margin-top: 16px; }
+.editor-prov .campo select, .editor-prov .campo input { background: var(--surface); }
+.tabela.prov tr.inativa td.fixa { color: var(--ink-muted); font-style: italic; }
+.tabela.prov td.fixa button.linha-ed { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0; text-align: left; }
+.tabela.prov td.fixa button.linha-ed:hover { color: var(--brand); text-decoration: underline; }

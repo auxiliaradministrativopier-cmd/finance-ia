@@ -16,7 +16,7 @@
  *   Assim o link do App da Web continua o mesmo.
  */
 
-const VERSAO = '2026-12-02 Finanças Pessoais 1.2 — contas a receber';
+const VERSAO = '2026-12-03 Finanças Pessoais 1.3 — categorias editáveis';
 const TZ = 'America/Sao_Paulo';
 
 const SEG = {
@@ -35,6 +35,7 @@ const ABAS = {
   pag: { nome: 'Pagamentos', cols: [['id', 'ID'], ['mes', 'Mês'], ['conta', 'Conta'], ['valor', 'Valor pago'], ['pagoEm', 'Pago em']], num: ['valor'] },
   div: { nome: 'Dividas', cols: [['id', 'ID'], ['credor', 'Credor'], ['cobranca', 'Empresa de cobrança'], ['situacao', 'Situação'], ['valorOriginal', 'Valor original'], ['valorDesconto', 'Valor com desconto'], ['descontoPct', 'Desconto (%)'], ['pagamento', 'Forma de pagamento'], ['status', 'Status']], num: ['valorOriginal', 'valorDesconto', 'descontoPct'] },
   rec: { nome: 'Receitas previstas', cols: [['id', 'ID'], ['mes', 'Mês'], ['descricao', 'Descrição'], ['valor', 'Valor']], num: ['valor'] },
+  cat: { nome: 'Categorias', cols: [['id', 'ID'], ['nome', 'Nome'], ['tipo', 'Tipo'], ['grupo', 'Grupo'], ['ativa', 'Ativa'], ['ordem', 'Ordem']], num: ['ordem'] },
   receber: { nome: 'A receber', cols: [['id', 'ID'], ['vencimento', 'Vencimento'], ['mes', 'Mês'], ['cliente', 'Cliente / origem'], ['descricao', 'Descrição'], ['categoria', 'Categoria'], ['valor', 'Valor'], ['status', 'Status'], ['recebidoEm', 'Recebido em']], num: ['valor'] },
   prov: { nome: 'Provisionamentos', cols: [['id', 'ID'], ['mes', 'Mês'], ['tipo', 'Tipo'], ['categoria', 'Categoria'], ['valor', 'Valor']], num: ['valor'] },
   cfg: { nome: 'Config', cols: [['chave', 'Chave'], ['valor', 'Valor']], num: [] },
@@ -86,6 +87,8 @@ function doPost(e) {
       case 'receberSalvar': msg = receberSalvar(req.item || {}, req.repetir); break;
       case 'receberExcluir': msg = excluir('receber', req.id, 'Recebimento excluído.'); break;
       case 'receberStatus': msg = receberStatus(req); break;
+      case 'categoriaSalvar': msg = categoriaSalvar(req.item || {}); break;
+      case 'categoriaExcluir': msg = categoriaExcluir(req.id); break;
       case 'lancImportar': msg = lancImportar(req.itens); break;
       case 'provSalvarAno': msg = provSalvarAno(req); break;
       case 'lancExcluir': msg = excluir('lanc', req.id, 'Lançamento excluído.'); break;
@@ -202,6 +205,7 @@ function dados() {
     receitas: linhas('rec').map(semRow),
     provisionamentos: linhas('prov').map(semRow),
     receber: linhas('receber').map(semRow),
+    categorias: categorias().map(semRow),
     config: { email_lembrete: cfg.email_lembrete, antecedencia_dias: cfg.antecedencia_dias, lembrete_ativo: cfg.lembrete_ativo, hora_lembrete: cfg.hora_lembrete },
     hoje: hojeIso(),
     versao: VERSAO
@@ -209,14 +213,89 @@ function dados() {
 }
 function semRow(o) { const c = Object.assign({}, o); delete c._row; return c; }
 
-const GRUPO_FORA = ['Transferência entre contas', 'Adiantamento devolvido'];
-const CATS_RECEITA = ['Salário', 'Clientes e serviços', 'Arca da Vila', 'Família (Katia)', 'Outras entradas'];
-function grupoDe(tipo, categoria) {
-  if (GRUPO_FORA.indexOf(categoria) >= 0) return 'Fora do resultado';
-  if (categoria === 'Reserva / investimento') return 'Reserva';
-  if (tipo === 'Entrada' && CATS_RECEITA.indexOf(categoria) >= 0) return 'Receita';
-  if (tipo === 'Saída' && categoria === 'Família (Katia)') return 'Despesa';
-  return CATS_RECEITA.indexOf(categoria) >= 0 ? 'Receita' : 'Despesa';
+// ---------------------------------------------------------------- categorias
+// Tipo: Receita, Despesa, Reserva (dinheiro guardado) ou Fora (transferências que não contam no resultado).
+// Grupo (só despesas): usado nos gastos e na DRE.
+const GRUPOS_DESPESA = ['Essenciais', 'Estilo de vida', 'Repasses a prestadores', 'Família e empréstimos', 'Juros e tarifas', 'Não identificadas'];
+const CATEGORIAS_PADRAO = [
+  ['Receita', 'Salário', ''], ['Receita', 'Clientes e serviços', ''], ['Receita', 'Arca da Vila', ''], ['Receita', 'Família (Katia)', ''], ['Receita', 'Outras entradas', ''],
+  ['Despesa', 'Mercado', 'Essenciais'], ['Despesa', 'Saúde', 'Essenciais'], ['Despesa', 'Transporte', 'Essenciais'], ['Despesa', 'Pets', 'Essenciais'],
+  ['Despesa', 'Compras e casa', 'Essenciais'], ['Despesa', 'Patricia (mensal)', 'Essenciais'],
+  ['Despesa', 'Bares, lanches e lazer', 'Estilo de vida'], ['Despesa', 'Cuidados pessoais e academia', 'Estilo de vida'], ['Despesa', 'Assinaturas e ferramentas', 'Estilo de vida'],
+  ['Despesa', 'Prestadores de serviço', 'Repasses a prestadores'], ['Despesa', 'Família (Katia)', 'Família e empréstimos'], ['Despesa', 'Empréstimos', 'Família e empréstimos'],
+  ['Despesa', 'Juros e tarifas', 'Juros e tarifas'], ['Despesa', 'Ajuste de saldo', 'Não identificadas'], ['Despesa', 'Outros', 'Não identificadas'],
+  ['Reserva', 'Reserva / investimento', ''], ['Fora', 'Transferência entre contas', ''], ['Fora', 'Adiantamento devolvido', '']
+];
+function categorias() {
+  let L = linhas('cat');
+  if (!L.length) {
+    const A = aba('cat');
+    const matriz = CATEGORIAS_PADRAO.map((c, i) => { const l = new Array(A.largura).fill(''); const o = { id: 'K' + ('0' + (i + 1)).slice(-2), nome: c[1], tipo: c[0], grupo: c[2], ativa: 'Sim', ordem: i + 1 };
+      A.t.cols.forEach(k => { l[A.idx[k[0]]] = o[k[0]]; }); return l; });
+    A.sh.getRange(2, 1, matriz.length, A.largura).setValues(matriz);
+    L = linhas('cat');
+  }
+  return L.sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+}
+function grupoDe(tipo, categoria, cats) {
+  cats = cats || categorias();
+  const doNome = cats.filter(c => c.nome === categoria);
+  const pref = tipo === 'Entrada' ? ['Receita', 'Fora', 'Reserva', 'Despesa'] : ['Despesa', 'Fora', 'Reserva', 'Receita'];
+  const c = pref.map(t => doNome.find(x => x.tipo === t)).find(Boolean);
+  if (!c) return tipo === 'Entrada' ? 'Receita' : 'Despesa';
+  return { Receita: 'Receita', Despesa: 'Despesa', Reserva: 'Reserva', Fora: 'Fora do resultado' }[c.tipo] || 'Despesa';
+}
+function categoriaSalvar(v) {
+  const nome = texto(v.nome, 60);
+  if (!nome) throw falha('Informe o nome da categoria.');
+  if (/[|]/.test(nome)) throw falha('O nome não pode ter o caractere |.');
+  const cats = categorias();
+  const ativa = v.ativa === 'Não' ? 'Não' : 'Sim';
+  if (v.id) {
+    const c = cats.find(x => x.id === String(v.id));
+    if (!c) throw falha('Categoria não encontrada.');
+    const grupo = c.tipo === 'Despesa' ? (GRUPOS_DESPESA.indexOf(v.grupo) >= 0 ? v.grupo : c.grupo || 'Não identificadas') : '';
+    if (nome !== c.nome && cats.some(x => x.id !== c.id && x.tipo === c.tipo && x.nome === nome)) throw falha('Já existe uma categoria de ' + c.tipo.toLowerCase() + ' com esse nome.');
+    gravar('cat', { nome, grupo, ativa }, c._row);
+    let n = 0;
+    if (nome !== c.nome) n = renomearCategoria(c, nome);
+    return 'Categoria salva.' + (n ? ' O nome novo foi aplicado em ' + n + ' registro(s).' : '');
+  }
+  const tipo = ['Receita', 'Despesa', 'Reserva', 'Fora'].indexOf(v.tipo) >= 0 ? v.tipo : 'Despesa';
+  if (cats.some(x => x.tipo === tipo && x.nome === nome)) throw falha('Essa categoria já existe.');
+  const grupo = tipo === 'Despesa' ? (GRUPOS_DESPESA.indexOf(v.grupo) >= 0 ? v.grupo : 'Não identificadas') : '';
+  gravar('cat', { id: novoId('K'), nome, tipo, grupo, ativa, ordem: cats.reduce((m, x) => Math.max(m, x.ordem || 0), 0) + 1 });
+  return 'Categoria incluída.';
+}
+// troca o nome antigo pelo novo em todas as abas, respeitando o tipo (a mesma palavra pode ser receita e despesa)
+function renomearCategoria(c, novo) {
+  let n = 0;
+  const grupoLanc = { Receita: 'Receita', Despesa: 'Despesa', Reserva: 'Reserva', Fora: 'Fora do resultado' }[c.tipo];
+  const trocar = (chave, col, filtro, extra) => {
+    const A = aba(chave), rows = A.sh.getLastRow() - 1;
+    if (rows < 1) return;
+    const rng = A.sh.getRange(2, 1, rows, A.largura), vals = rng.getValues();
+    let mudou = false;
+    vals.forEach(r => {
+      if (String(r[A.idx[col]]).trim() === c.nome && filtro(r, A)) { r[A.idx[col]] = novo; if (extra) extra(r, A); n++; mudou = true; }
+    });
+    if (mudou) rng.setValues(vals);
+  };
+  trocar('lanc', 'categoria', (r, A) => String(r[A.idx.grupo]).trim() === grupoLanc);
+  if (c.tipo === 'Despesa' || c.tipo === 'Reserva') trocar('contas', 'categoria', () => true);
+  if (c.tipo === 'Receita') trocar('receber', 'categoria', () => true);
+  trocar('prov', 'categoria', (r, A) => String(r[A.idx.tipo]).trim() === c.tipo, (r, A) => { r[A.idx.id] = String(r[A.idx.mes]) + '_' + c.tipo + '_' + novo; });
+  return n;
+}
+function categoriaExcluir(id) {
+  const c = categorias().find(x => x.id === String(id || ''));
+  if (!c) throw falha('Categoria não encontrada.');
+  const grupoLanc = { Receita: 'Receita', Despesa: 'Despesa', Reserva: 'Reserva', Fora: 'Fora do resultado' }[c.tipo];
+  const usos = linhas('lanc').filter(l => l.categoria === c.nome && l.grupo === grupoLanc).length +
+    linhas('contas').filter(l => l.categoria === c.nome).length + linhas('prov').filter(l => l.categoria === c.nome && l.tipo === c.tipo).length;
+  if (usos) throw falha('Essa categoria está em ' + usos + ' registro(s). Em vez de excluir, desative (Ativa: Não) ou renomeie.');
+  aba('cat').sh.deleteRow(c._row);
+  return 'Categoria excluída.';
 }
 
 function lancSalvar(v) {
@@ -247,6 +326,7 @@ function lancImportar(itens) {
   if (itens.length > 2000) throw falha('Importe no máximo 2.000 lançamentos por vez.');
   const chave = (d, v, t) => d + '|' + Number(v).toFixed(2) + '|' + String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const existe = new Set(linhas('lanc').map(l => chave(l.data, l.valor, l.descricao)));
+  const cats = categorias();
   const novos = [];
   let pulados = 0;
   itens.forEach(v => {
@@ -260,7 +340,7 @@ function lancImportar(itens) {
     const k = chave(data, valor, descricao);
     if (existe.has(k)) { pulados++; return; }
     existe.add(k);
-    novos.push({ id: novoId('L'), data, tipo, descricao, categoria, grupo: grupoDe(tipo, categoria), valor, origem: texto(v.origem, 60) || 'Extrato', criadoEm: agora() });
+    novos.push({ id: novoId('L'), data, tipo, descricao, categoria, grupo: grupoDe(tipo, categoria, cats), valor, origem: texto(v.origem, 60) || 'Extrato', criadoEm: agora() });
   });
   if (novos.length) {
     const A = aba('lanc');
@@ -502,6 +582,7 @@ function instalarGatilho(hora) {
 // ---------------------------------------------------------------- instalação
 function autorizar() {
   Object.keys(ABAS).forEach(k => aba(k));
+  categorias();
   const cfg = lerConfig();
   Object.keys(CONFIG_PADRAO).forEach(k => { if (!linhas('cfg').some(l => l.chave === k)) gravarConfig(k, CONFIG_PADRAO[k]); });
   segredoSenhas();
