@@ -215,3 +215,10 @@ body.so-ver .tabela.prov td.fixa button.linha-ed { cursor: default; text-decorat
 body.so-ver #t-receber tr, body.so-ver #t-lanc tr, body.so-ver #t-cats tr { cursor: default; }
 .senha-gerada { margin-top: 14px; padding: 14px; border-radius: 12px; border: 1px dashed var(--brand); background: var(--surface); }
 .senha-gerada pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; white-space: pre-wrap; margin: 8px 0 12px; user-select: all; }
+
+/* conectar planilha */
+.login { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.login-links { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; margin-top: 4px; }
+.login-links .btn-texto { height: auto; border: 0; background: none; font-size: 13px; color: var(--brand); text-decoration: none; padding: 4px 2px; }
+.pequeno { font-size: 12px; text-align: center; }
+#form-planilha h2 { margin: 0; font-size: 18px; }

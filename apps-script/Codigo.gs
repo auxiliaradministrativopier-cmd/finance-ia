@@ -2,21 +2,22 @@
  * Finanças Pessoais — banco de dados na planilha do Google.
  *
  * Como instalar (uma vez só):
- *  1. Suba o arquivo "Finanças Pessoais - planilha inicial.xlsx" no Google Drive e abra como Planilhas Google
- *     (Arquivo → Salvar como Planilhas Google).
- *  2. Na planilha: Extensões → Apps Script. Apague o que estiver lá e cole este arquivo inteiro. Salve.
- *  3. No editor, escolha a função "autorizar" e clique em Executar. Autorize quando o Google pedir.
- *     O registro de execução mostra o seu login e a senha provisória.
- *  4. Implantar → Nova implantação → tipo "App da Web".
+ *  1. Faça uma cópia da planilha modelo (ela já vem com este código) ou, numa planilha nova,
+ *     abra Extensões → Apps Script, apague o que estiver lá, cole este arquivo inteiro e salve.
+ *  2. Na planilha, use o menu "Finanças → 1. Configurar e criar meu login" (ou, no editor, rode a função
+ *     "autorizar"). Autorize quando o Google pedir. Aparece o seu usuário e a senha provisória.
+ *  3. Implantar → Nova implantação → tipo "App da Web".
  *       Executar como: Eu   |   Quem pode acessar: Qualquer pessoa
- *     Copie o link do App da Web (termina em /exec) e coloque no arquivo config.js do site.
+ *     Copie o link do App da Web (termina em /exec).
+ *  4. Abra o site, clique em "Usar minha própria planilha", cole o link e entre.
  *
  * Para atualizar o código depois: cole a versão nova, salve, rode "autorizar" de novo e use
  *   Implantar → Gerenciar implantações → lápis → Versão: Nova versão → Implantar.
  *   Assim o link do App da Web continua o mesmo.
  */
 
-const VERSAO = '2026-12-03 Finanças Pessoais 1.4 — equipe e permissões';
+const VERSAO = '2026-12-04 Finanças Pessoais 1.5 — planilha modelo para outras pessoas';
+const SITE = 'https://auxiliaradministrativopier-cmd.github.io/finance-ia/';
 const TZ = 'America/Sao_Paulo';
 
 const SEG = {
@@ -48,7 +49,7 @@ const PERFIS = ['Administrador', 'Editar', 'Visualizar'];
 const SO_ADMIN = ['configSalvar', 'testarLembrete', 'equipeSalvar', 'equipeSenha', 'equipeExcluir'];
 let EXTRA = {};   // campos a mais na resposta (ex.: senha provisória gerada para alguém da equipe)
 
-const CONFIG_PADRAO = { email_lembrete: '', antecedencia_dias: '3', lembrete_ativo: 'Sim', hora_lembrete: '7', endereco_site: '' };
+const CONFIG_PADRAO = { email_lembrete: '', antecedencia_dias: '3', lembrete_ativo: 'Sim', hora_lembrete: '7', endereco_site: SITE };
 
 // ---------------------------------------------------------------- entrada da API
 function doGet() {
@@ -605,9 +606,16 @@ function autorizar() {
   let msg = '';
   const U = linhas('usu');
   if (!U.length) {
+    // o primeiro login é do dono da planilha: o usuário vem do e-mail dele (maria.silva@gmail.com → maria.silva)
+    let email = '';
+    try { email = Session.getEffectiveUser().getEmail() || ''; } catch (e) {}
+    let usuario = email.split('@')[0].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]/g, '').slice(0, 30);
+    if (usuario.length < 3) usuario = 'admin';
+    const nome = usuario === 'admin' ? 'Administrador' : usuario.split(/[._-]/)[0].replace(/^./, x => x.toUpperCase());
     const senha = senhaAleatoria();
-    gravar('usu', { usuario: 'alexsandro', nome: 'Alexsandro', senha: senha, ativo: 'Sim', provisoria: 'Sim', perfil: 'Administrador' });
-    msg = 'Login criado. Usuário: alexsandro  |  Senha provisória: ' + senha + '  (troque em Configurações depois de entrar)';
+    gravar('usu', { usuario: usuario, nome: nome, senha: senha, ativo: 'Sim', provisoria: 'Sim', perfil: 'Administrador' });
+    if (email && !lerConfig().email_lembrete) gravarConfig('email_lembrete', email);
+    msg = 'Login criado. Usuário: ' + usuario + '  |  Senha provisória: ' + senha + '  (troque em Configurações depois de entrar)';
   } else {
     let n = 0;
     // logins antigos, sem perfil, são do dono: viram Administrador
@@ -779,4 +787,29 @@ function equipeExcluir(conta, usuario) {
   aba('usu').sh.deleteRow(us._row);
   encerrarSessoesDe(usuario);
   return (us.nome || usuario) + ' foi removido(a) da equipe.';
+}
+
+// ---------------------------------------------------------------- menu na planilha (para quem copiou o modelo)
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi().createMenu('Finanças')
+      .addItem('1. Configurar e criar meu login', 'configurar')
+      .addItem('2. Como publicar e abrir o app', 'comoPublicar')
+      .addToUi();
+  } catch (e) {}
+}
+function configurar() {
+  const msg = autorizar();
+  SpreadsheetApp.getUi().alert('Finanças Pessoais', msg + '\n\nAnote o usuário e a senha. Agora vá em "Finanças → 2. Como publicar e abrir o app".', SpreadsheetApp.getUi().ButtonSet.OK);
+}
+function comoPublicar() {
+  SpreadsheetApp.getUi().alert('Como publicar e abrir o app',
+    '1. Menu Extensões → Apps Script.\n' +
+    '2. No canto de cima, à direita: Implantar → Nova implantação.\n' +
+    '3. Na engrenagem, escolha "App da Web".\n' +
+    '4. Executar como: Eu. Quem pode acessar: Qualquer pessoa. Clique em Implantar e autorize.\n' +
+    '5. Copie o "URL do app da Web" (termina em /exec).\n' +
+    '6. Abra ' + SITE + ' , clique em "Usar minha própria planilha", cole o endereço e entre com o usuário e a senha.\n\n' +
+    'Seus dados ficam só nesta planilha, no seu Google Drive.',
+    SpreadsheetApp.getUi().ButtonSet.OK);
 }

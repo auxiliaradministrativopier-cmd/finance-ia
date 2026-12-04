@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3f6f5">
+  <title>Como começar — Finanças Pessoais</title>
+  <link rel="icon" href="icon-192.png">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilo.css?v=9">
+  <script>try { var t = localStorage.getItem('financas-tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <style>
+    .guia { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; display: flex; flex-direction: column; gap: 16px; }
+    .guia h1 { margin: 0; font-family: Sora, system-ui, sans-serif; font-size: 26px; }
+    .guia .card h2 { display: flex; gap: 10px; align-items: center; }
+    .num { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: var(--on-brand); font-size: 14px; }
+    .guia ol, .guia ul { margin: 6px 0 0; padding-left: 20px; line-height: 1.6; }
+    .guia li + li { margin-top: 4px; }
+    .guia a.btn { display: inline-flex; align-items: center; text-decoration: none; margin-top: 12px; }
+    .topo-guia { display: flex; gap: 12px; align-items: center; }
+  </style>
+</head>
+<body>
+  <main class="guia">
+    <div class="topo-guia"><img src="icon-192.png" alt="" width="48" height="48" style="border-radius:12px"><h1>Finanças Pessoais: como começar</h1></div>
+    <p class="muted">Controle de contas a pagar e a receber, gastos, DRE, fluxo de caixa, provisionamento e painel, no celular ou no computador. É gratuito e os seus dados ficam numa planilha <b>no seu próprio Google Drive</b>: ninguém mais vê. Leva uns 10 minutos, uma vez só. Precisa de uma conta Google (Gmail).</p>
+
+    <div class="card">
+      <h2><span class="num">1</span>Faça a sua cópia da planilha</h2>
+      <p>Clique no botão, entre com a sua conta Google e confirme em <b>Fazer uma cópia</b>. A cópia vazia vai para o seu Drive, já com o código do app.</p>
+      <a class="btn primario" href="https://docs.google.com/spreadsheets/d/13DXpm_s_aB7b3Qamy87GGYWOp7AVQYyNCc0S9HnjTkg/copy" target="_blank" rel="noopener">Fazer minha cópia da planilha</a>
+    </div>
+
+    <div class="card">
+      <h2><span class="num">2</span>Crie o seu login</h2>
+      <ol>
+        <li>Na sua cópia, espere uns segundos e abra o menu <b>Finanças → 1. Configurar e criar meu login</b> (se não aparecer, recarregue a página).</li>
+        <li>O Google vai pedir autorização: <b>Continuar</b> → escolha sua conta → <b>Avançado</b> → <b>Acessar (não seguro)</b> → <b>Permitir</b>. O aviso aparece porque o código está na sua planilha e não passou por verificação do Google; ele só mexe nessa planilha e envia os lembretes para o seu e-mail.</li>
+        <li>Rode o mesmo item do menu de novo. Aparece o seu <b>usuário</b> e uma <b>senha provisória</b>: anote.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2><span class="num">3</span>Publique o seu app</h2>
+      <ol>
+        <li>Na planilha: <b>Extensões → Apps Script</b>.</li>
+        <li>No canto de cima, à direita: <b>Implantar → Nova implantação</b>.</li>
+        <li>Na engrenagem ao lado de "Selecionar tipo", escolha <b>App da Web</b>.</li>
+        <li><b>Executar como: Eu</b> e <b>Quem pode acessar: Qualquer pessoa</b>. Clique em <b>Implantar</b> (se pedir, autorize de novo).</li>
+        <li>Copie o <b>URL do app da Web</b>. Ele começa com https://script.google.com/macros/s/ e termina com /exec.</li>
+      </ol>
+      <p class="dica">"Qualquer pessoa" só quer dizer que o site consegue falar com a sua planilha. Para ver ou mudar qualquer dado, é preciso entrar com o seu usuário e senha.</p>
+    </div>
+
+    <div class="card">
+      <h2><span class="num">4</span>Entre no app</h2>
+      <ol>
+        <li>Abra o app e clique em <b>Usar minha própria planilha</b>.</li>
+        <li>Cole o endereço do passo 3 e clique em <b>Conectar</b>.</li>
+        <li>Entre com o usuário e a senha do passo 2 e troque a senha em <b>Configurações</b>.</li>
+        <li>No celular, instale: no Android (Chrome), menu ⋮ → <b>Instalar app</b>; no iPhone (Safari), Compartilhar → <b>Adicionar à Tela de Início</b>. Em cada aparelho novo, repita o "Usar minha própria planilha" uma vez.</li>
+      </ol>
+      <a class="btn primario" href="./">Abrir o app</a>
+    </div>
+
+    <div class="card">
+      <h2>Depois de entrar</h2>
+      <ul>
+        <li>Cadastre as contas fixas e parceladas em <b>Contas a pagar</b> e o que espera receber em <b>A receber</b>.</li>
+        <li>Importe o extrato do banco (OFX ou CSV) em <b>Lançamentos</b>.</li>
+        <li>Em <b>Configurações</b>, ajuste os lembretes por e-mail e, se quiser, dê acesso a outra pessoa em <b>Equipe</b>.</li>
+      </ul>
+    </div>
+  </main>
+</body>
+</html>

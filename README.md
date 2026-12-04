@@ -45,6 +45,17 @@ Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
 
 O seletor **Período**, no topo, vale para Painel, Gastos, DRE, Fluxo e Lançamentos.
 
+## Oferecer para outras pessoas
+
+Cada pessoa usa o mesmo site com uma planilha própria, no Google Drive dela. Ninguém vê os dados de ninguém.
+
+- Divulgue a página **Como começar**: `comecar.html` (link também na tela de entrada).
+- Ela leva à **planilha modelo** (vazia, com o código), pelo link "Fazer uma cópia".
+- Na cópia, o menu **Finanças → 1. Configurar e criar meu login** cria o login a partir do e-mail da pessoa e já cadastra esse e-mail para os lembretes.
+- A pessoa publica o App da Web e, no site, clica em **Usar minha própria planilha** e cola o endereço. O aparelho lembra a escolha; **Voltar para a planilha padrão** desfaz.
+- O site só aceita endereços `https://script.google.com/macros/s/…/exec`, para a senha nunca ir para outro lugar.
+- Ao mudar o código, atualize também a planilha modelo (Extensões → Apps Script). Quem já copiou precisa colar a versão nova na própria planilha.
+
 ## Como os lançamentos são classificados
 
 Cada lançamento tem um **grupo**, calculado pela categoria:

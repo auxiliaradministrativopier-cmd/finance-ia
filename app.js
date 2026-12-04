@@ -1,6 +1,10 @@
 // Finanças Pessoais — site. Conversa com a planilha pelo Apps Script (endereço em config.js).
 'use strict';
-const API = (window.FINANCAS_API_URL || '').trim();
+// Endereço da planilha: a que a pessoa conectou neste aparelho ou, se nenhuma, a padrão do config.js.
+const CHAVE_PLANILHA = 'financas-planilha';
+const PADRAO_API = (window.FINANCAS_API_URL || '').trim();
+const URL_PLANILHA_OK = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
+let API = (() => { try { const u = localStorage.getItem(CHAVE_PLANILHA) || ''; return URL_PLANILHA_OK.test(u) ? u : PADRAO_API; } catch (e) { return PADRAO_API; } })();
 const CHAVE_SESSAO = 'financas-sessao';
 const CHAVE_TEMA = 'financas-tema';
 const CHAVE_PERIODO = 'financas-periodo';
@@ -55,7 +59,7 @@ const somaMes = (m, k) => { const [y, mm] = m.split('-').map(Number); return iso
 
 // ---------------------------------------------------------------- comunicação
 async function api(acao, extra, prazo) {
-  if (!API) throw new Error('O endereço da planilha ainda não foi colocado no arquivo config.js.');
+  if (!API) throw new Error('Nenhuma planilha conectada. Clique em "Usar minha própria planilha".');
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), prazo || 45000);
   try {
     const resp = await fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ acao, token: S.token }, extra || {})), redirect: 'follow', signal: ctl.signal });
@@ -136,6 +140,42 @@ $('form-login').addEventListener('submit', async (ev) => {
   } catch (e) { erro.textContent = e.message; erro.hidden = false; }
   finally { b.disabled = false; b.textContent = 'Entrar'; }
 });
+// ---------------------------------------------------------------- conectar a própria planilha
+function mostrarPlanilha() {
+  const propria = API && API !== PADRAO_API;
+  $('planilha-info').textContent = propria ? 'Conectado à sua planilha (…' + API.slice(-14, -5) + ').' : '';
+  $('planilha-info').hidden = !propria;
+  $('planilha-padrao').hidden = !propria || !PADRAO_API;
+}
+$('planilha-abrir').addEventListener('click', () => { $('form-login').hidden = true; $('form-planilha').hidden = false; $('planilha-url').focus(); });
+$('planilha-cancelar').addEventListener('click', () => { $('form-planilha').hidden = true; $('form-login').hidden = false; $('planilha-erro').hidden = true; });
+$('planilha-padrao').addEventListener('click', () => {
+  try { localStorage.removeItem(CHAVE_PLANILHA); localStorage.removeItem(CHAVE_SESSAO); } catch (e) {}
+  API = PADRAO_API; mostrarPlanilha(); toast('Voltou para a planilha padrão.');
+});
+$('form-planilha').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const url = $('planilha-url').value.trim().replace(/\?.*$/, '').replace(/\/dev$/, '/exec');
+  const erro = $('planilha-erro'), b = $('planilha-conectar');
+  erro.hidden = true;
+  if (!URL_PLANILHA_OK.test(url)) { erro.textContent = 'Esse não parece o endereço do App da Web. Ele começa com https://script.google.com/macros/s/ e termina com /exec.'; erro.hidden = false; return; }
+  b.disabled = true; b.textContent = 'Conferindo…';
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
+    const r = await (await fetch(url, { redirect: 'follow', signal: ctl.signal })).json();
+    clearTimeout(t);
+    if (!r || r.app !== 'Finanças Pessoais') throw new Error('x');
+    try { localStorage.setItem(CHAVE_PLANILHA, url); localStorage.removeItem(CHAVE_SESSAO); } catch (er) {}
+    API = url; S.token = '';
+    $('form-planilha').hidden = true; $('form-login').hidden = false; $('planilha-url').value = '';
+    mostrarPlanilha(); toast('Planilha conectada. Agora entre com o usuário e a senha dela.');
+    $('login-usuario').focus();
+  } catch (er) {
+    erro.textContent = 'Não consegui falar com essa planilha. Confira se publicou como App da Web com "Quem pode acessar: Qualquer pessoa" e se copiou o endereço inteiro.';
+    erro.hidden = false;
+  } finally { b.disabled = false; b.textContent = 'Conectar'; }
+});
+mostrarPlanilha();
 $('btn-sair').addEventListener('click', () => { if (S.token) api('sair').catch(() => {}); sairLocal(); });
 $('btn-atualizar').addEventListener('click', async () => {
   $('carregando').hidden = false;
