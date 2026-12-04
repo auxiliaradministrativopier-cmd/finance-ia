@@ -207,3 +207,11 @@ a { color: var(--brand); }
 .modal-fundo { position: fixed; inset: 0; z-index: 60; background: rgba(4, 16, 20, 0.55); display: grid; place-items: center; padding: 16px; }
 .modal { width: 100%; max-width: 420px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 22px; box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 12px; }
 .modal h2 { margin: 0; }
+
+/* equipe e permissões */
+.aviso.info { background: var(--brand-soft, var(--surface-2)); color: var(--ink); }
+body.so-ver .so-edicao, body.so-ver .tabela.prov .ic, body.so-ver .tabela.prov tr.incluir, body.nao-admin .so-admin { display: none !important; }
+body.so-ver .tabela.prov td.fixa button.linha-ed { cursor: default; text-decoration: none; color: inherit; }
+body.so-ver #t-receber tr, body.so-ver #t-lanc tr, body.so-ver #t-cats tr { cursor: default; }
+.senha-gerada { margin-top: 14px; padding: 14px; border-radius: 12px; border: 1px dashed var(--brand); background: var(--surface); }
+.senha-gerada pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; white-space: pre-wrap; margin: 8px 0 12px; user-select: all; }

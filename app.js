@@ -27,7 +27,7 @@ const CATEGORIAS = {
 const grupoDaCat = (nome) => { const c = listaCats().find((x) => x.tipo === 'Despesa' && x.nome === nome); return c && c.grupo ? c.grupo : 'Não identificadas'; };
 const STATUS_DIVIDA = ['AGUARDANDO', 'NEGOCIANDO', 'ACORDO FEITO', 'PAGA'];
 
-const S = { token: '', nome: '', dados: null, periodo: 'tudo', mesContas: '', filtroCat: '', busca: '', editLanc: '', contaSel: '' };
+const S = { token: '', nome: '', perfil: '', dados: null, periodo: 'tudo', mesContas: '', filtroCat: '', busca: '', editLanc: '', contaSel: '' };
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -72,10 +72,13 @@ async function api(acao, extra, prazo) {
   } finally { clearTimeout(t); }
 }
 let ocupado = 0;
+const LIVRES_VER = ['dados', 'sair', 'trocarSenha'];
 async function acao(nome, extra, msgPadrao) {
+  if (S.perfil === 'Visualizar' && !LIVRES_VER.includes(nome)) { toast('Seu acesso é só para visualizar.', true); throw new Error('so-ver'); }
   ocupado++; $('carregando').hidden = false;
   try {
     const r = await api(nome, extra);
+    if (r.perfil && r.perfil !== S.perfil) { S.perfil = r.perfil; guardar(); aplicarPerfil(); }
     if (r.dados) { S.dados = normalizar(r.dados); renderTudo(); }
     toast(r.msg || msgPadrao || 'Feito.');
     return r;
@@ -91,15 +94,31 @@ function toast(msg, erro) {
 function normalizar(d) { if (d) { d.provisionamentos = d.provisionamentos || []; d.receber = d.receber || []; d.receitas = d.receitas || []; d.categorias = d.categorias || []; } return d; }
 
 // ---------------------------------------------------------------- sessão
-const guardar = () => { try { localStorage.setItem(CHAVE_SESSAO, JSON.stringify({ token: S.token, nome: S.nome })); } catch (e) {} };
+const guardar = () => { try { localStorage.setItem(CHAVE_SESSAO, JSON.stringify({ token: S.token, nome: S.nome, perfil: S.perfil })); } catch (e) {} };
 const lerGuardada = () => { try { return JSON.parse(localStorage.getItem(CHAVE_SESSAO) || 'null'); } catch (e) { return null; } };
 function sairLocal() {
-  S.token = ''; S.dados = null;
+  S.token = ''; S.dados = null; S.perfil = '';
   try { localStorage.removeItem(CHAVE_SESSAO); } catch (e) {}
   $('tela-app').hidden = true; $('tela-login').hidden = false;
 }
+const NOME_PERFIL = { Administrador: 'Administrador', Editar: 'Pode editar', Visualizar: 'Só visualizar' };
+function aplicarPerfil() {
+  const p = S.perfil || 'Administrador';
+  document.body.classList.toggle('so-ver', p === 'Visualizar');
+  document.body.classList.toggle('nao-admin', p !== 'Administrador');
+  const av = $('aviso-perfil');
+  av.hidden = p === 'Administrador';
+  av.textContent = p === 'Visualizar' ? 'Olá, ' + (S.nome || '') + '. Seu acesso é só para visualizar: dá para ver tudo, mas não alterar.'
+    : 'Olá, ' + (S.nome || '') + '. Você pode lançar e editar os dados. Equipe e lembretes ficam com o administrador.';
+}
+// no modo "só visualizar", trava as caixas e campos que ficam dentro das tabelas
+function travarCampos() {
+  if (S.perfil !== 'Visualizar') return;
+  document.querySelectorAll('[data-pagar], [data-receber-status], #t-dividas select, #t-prov input').forEach((e) => { e.disabled = true; });
+}
 function abrirApp(r) {
-  S.nome = r.nome || ''; S.dados = normalizar(r.dados);
+  S.nome = r.nome || ''; S.perfil = r.perfil || 'Administrador'; S.dados = normalizar(r.dados);
+  guardar(); aplicarPerfil();
   $('tela-login').hidden = true; $('tela-app').hidden = false;
   $('aviso-senha').hidden = !r.senhaProvisoria;
   renderTudo();
@@ -311,6 +330,7 @@ function renderTudo() {
   C = calcular();
   renderPainel(); renderContas(); renderGastos(); renderDre(); renderFluxo(); renderDividas(); renderLancamentos(); renderConfig(); renderProvisao(); renderReceber();
   desenharGraficos();
+  renderEquipe(); travarCampos();
 }
 function desenharGraficos() {
   if (!C) return;
@@ -603,6 +623,61 @@ $('form-senha').addEventListener('submit', (e) => {
   acao('trocarSenha', { atual: $('senha-atual').value, nova: $('senha-nova').value }).then(() => { $('senha-atual').value = ''; $('senha-nova').value = ''; $('aviso-senha').hidden = true; }).catch(() => {});
 });
 
+// ---------------------------------------------------------------- equipe
+const EQ = { editando: '' };
+function renderEquipe() {
+  const L = S.dados.equipe, tb = $('t-equipe').tBodies[0];
+  $('form-equipe').hidden = !L; $('eq-titulo').hidden = !L;
+  if (!L) { tb.innerHTML = '<tr><td colspan="5" class="vazio">Para usar a Equipe, atualize o código do Apps Script para a versão 1.4 (veja as instruções que o Claude mandou).</td></tr>'; return; }
+  tb.innerHTML = L.map((u) => '<tr data-eq="' + esc(u.usuario) + '" class="' + (u.ativo === 'Não' ? 'pago' : '') + '"><td class="nome">' + esc(u.nome || u.usuario) + '</td><td>' + esc(u.usuario) + '</td><td><span class="chip' + (u.perfil === 'Administrador' ? ' ok' : '') + '">' + esc(NOME_PERFIL[u.perfil] || u.perfil) + '</span></td>' +
+    '<td>' + (u.ativo === 'Não' ? '<span class="chip">Bloqueado</span>' : u.provisoria === 'Sim' ? '<span class="chip atencao">Senha provisória</span>' : '<span class="chip ok">Liberado</span>') + '</td><td>' + esc(u.ultimoAcesso ? F.data(u.ultimoAcesso.slice(0, 10)) + ' ' + u.ultimoAcesso.slice(11, 16) : 'nunca entrou') + '</td></tr>').join('');
+}
+function limparEquipe() {
+  EQ.editando = '';
+  $('form-equipe').reset(); $('eq-usuario').disabled = false;
+  $('eq-titulo').textContent = 'Incluir pessoa'; $('eq-salvar').textContent = 'Incluir pessoa';
+  ['eq-senha', 'eq-cancelar', 'eq-excluir'].forEach((id) => { $(id).hidden = true; });
+}
+function editarEquipe(usuario) {
+  const u = (S.dados.equipe || []).find((x) => x.usuario === usuario); if (!u) return;
+  EQ.editando = u.usuario;
+  $('eq-nome').value = u.nome || ''; $('eq-usuario').value = u.usuario; $('eq-usuario').disabled = true;
+  $('eq-perfil').value = u.perfil; $('eq-ativo').value = u.ativo === 'Não' ? 'Não' : 'Sim';
+  $('eq-titulo').textContent = 'Editar ' + (u.nome || u.usuario); $('eq-salvar').textContent = 'Salvar';
+  ['eq-senha', 'eq-cancelar', 'eq-excluir'].forEach((id) => { $(id).hidden = false; });
+  $('form-equipe').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function mostrarSenhaGerada(r) {
+  if (!r || !r.senhaGerada) return;
+  $('eq-gerada-texto').textContent = 'Endereço: ' + location.origin + location.pathname + '\nUsuário: ' + r.usuarioGerado + '\nSenha provisória: ' + r.senhaGerada;
+  $('eq-gerada').hidden = false;
+  $('eq-gerada').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+$('t-equipe').addEventListener('click', (e) => { const tr = e.target.closest('[data-eq]'); if (tr) editarEquipe(tr.dataset.eq); });
+$('eq-usuario').addEventListener('input', (e) => { const v = e.target.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]/g, ''); if (v !== e.target.value) e.target.value = v; });
+$('form-equipe').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const item = { nome: $('eq-nome').value.trim(), usuario: $('eq-usuario').value.trim(), perfil: $('eq-perfil').value, ativo: $('eq-ativo').value, original: EQ.editando };
+  if (!item.nome) return toast('Informe o nome da pessoa.', true);
+  if (!EQ.editando && !/^[a-z0-9._-]{3,30}$/.test(item.usuario)) return toast('O usuário precisa ter de 3 a 30 letras minúsculas ou números, sem espaço.', true);
+  try { const r = await acao('equipeSalvar', { item }); limparEquipe(); mostrarSenhaGerada(r); } catch (er) {}
+});
+$('eq-cancelar').addEventListener('click', limparEquipe);
+$('eq-senha').addEventListener('click', async () => {
+  const u = EQ.editando; if (!u) return;
+  if (!confirm('Gerar uma nova senha provisória para "' + u + '"? A senha atual dessa pessoa deixa de funcionar e ela sai do app.')) return;
+  try { const r = await acao('equipeSenha', { usuario: u }); limparEquipe(); mostrarSenhaGerada(r); } catch (er) {}
+});
+$('eq-excluir').addEventListener('click', async () => {
+  const u = EQ.editando; if (!u) return;
+  if (!confirm('Excluir o acesso de "' + u + '"? A pessoa não vai mais conseguir entrar. (Se for só por um tempo, prefira "Bloqueado".)')) return;
+  try { await acao('equipeExcluir', { usuario: u }); limparEquipe(); } catch (er) {}
+});
+$('eq-copiar').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('eq-gerada-texto').textContent); toast('Copiado.'); } catch (er) { toast('Não deu para copiar. Selecione o texto e copie.', true); }
+});
+$('eq-fechar').addEventListener('click', () => { $('eq-gerada').hidden = true; $('eq-gerada-texto').textContent = ''; });
+
 // ---------------------------------------------------------------- importar extrato
 const IMP = { itens: [], formato: '' };
 const todasCategorias = () => Array.from(new Set(CATEGORIAS.receita.concat(CATEGORIAS.despesa, CATEGORIAS.outras)));
@@ -867,6 +942,7 @@ function desenharProv() {
   });
   tb.tBodies[0].innerHTML = html;
   desenharTotaisProv();
+  travarCampos();
 }
 function desenharTotaisProv() {
   const meses = mesesDoAno(PROV.ano), t = totaisProv();
@@ -1077,7 +1153,7 @@ function barrasH(box, rows, cor) {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   const g = lerGuardada();
   if (g && g.token) {
-    S.token = g.token; S.nome = g.nome || '';
+    S.token = g.token; S.nome = g.nome || ''; S.perfil = g.perfil || ''; aplicarPerfil();
     $('tela-login').hidden = true; $('tela-app').hidden = false; $('carregando').hidden = false;
     try { const r = await api('dados'); abrirApp(r); }
     catch (e) {

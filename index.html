@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="estilo.css?v=7">
-  <script src="config.js?v=7"></script>
+  <link rel="stylesheet" href="estilo.css?v=8">
+  <script src="config.js?v=8"></script>
 </head>
 <body>
   <!-- ================= ENTRADA ================= -->
@@ -56,6 +56,7 @@
       <button role="tab" data-tab="config">Configurações</button>
     </nav>
 
+    <div class="aviso info" id="aviso-perfil" hidden></div>
     <div class="aviso" id="aviso-senha" hidden>Você está com uma senha provisória. <a href="#config" data-ir="config">Troque em Configurações</a>.</div>
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -80,7 +81,7 @@
           <p class="dica">Marque a caixa quando pagar.</p>
           <div class="tabela-wrap"><table class="tabela" id="t-contas"><thead><tr><th>Pago</th><th>Vence</th><th>Conta</th><th>Parcela</th><th class="r">Valor</th><th>Situação</th></tr></thead><tbody></tbody></table></div>
         </div>
-        <div class="card">
+        <div class="card so-edicao">
           <h2>Cadastrar ou editar uma conta</h2>
           <p class="dica">Escolha uma conta para mudar o valor ou o dia, ou "Nova conta". Em parcelas, use 0 para conta fixa.</p>
           <form id="form-conta" class="form">
@@ -107,7 +108,7 @@
           <p class="dica">Salário, clientes e outros valores que você espera receber. Mude o status quando o dinheiro entrar. Os atrasados também vão no e-mail de lembrete. Toque numa linha para editar.</p>
           <div class="tabela-wrap"><table class="tabela clicavel" id="t-receber"><thead><tr><th>Vence</th><th>Cliente / origem</th><th>Descrição</th><th class="r">Valor</th><th>Status</th><th>Situação</th></tr></thead><tbody></tbody></table></div>
         </div>
-        <div class="card">
+        <div class="card so-edicao">
           <h2 id="rec-titulo">Novo valor a receber</h2>
           <form id="form-receber" class="form">
             <label class="campo">Cliente / origem<input id="rec-cliente" maxlength="80" list="lista-clientes"></label>
@@ -181,13 +182,13 @@
             <span class="chip atencao" id="prov-pendente" hidden>Alterações não salvas</span>
           </div>
           <p class="dica">Planeje quanto espera receber e gastar em cada mês, por categoria. Digite os valores nas células. Os botões abaixo ajudam a começar: a média usa seus lançamentos dos últimos 6 meses com dados, e as contas usam o que está cadastrado em Contas a pagar.</p>
-          <div class="acoes-linha">
+          <div class="acoes-linha so-edicao">
             <button class="btn" type="button" id="prov-media">Preencher vazios com a média</button>
             <button class="btn" type="button" id="prov-contas">Preencher com as contas cadastradas</button>
             <button class="btn" type="button" id="prov-limpar">Limpar o ano</button>
             <button class="btn primario" type="button" id="prov-salvar">Salvar provisionamento</button>
           </div>
-          <div class="editor-prov" id="prov-editor">
+          <div class="editor-prov so-edicao" id="prov-editor">
             <h3>Editar despesas e receitas</h3>
             <p class="dica">Escolha a linha, o valor e de qual mês até qual mês. Ex.: Saúde, R$ 380, de jan a dez. Depois clique em Salvar provisionamento.</p>
             <div class="form">
@@ -217,7 +218,7 @@
           <p class="dica">Inclua, renomeie ou desative categorias. Elas valem para o app inteiro: lançamentos, importação de extrato, contas, gastos, DRE e provisionamento. Ao renomear, os lançamentos antigos mudam junto. Toque numa categoria para editar.</p>
           <div class="tabela-wrap"><table class="tabela clicavel" id="t-cats"><thead><tr><th>Nome</th><th>Tipo</th><th>Grupo</th><th>Ativa</th><th class="r">Lançamentos</th></tr></thead><tbody></tbody></table></div>
           <h3 id="cat-titulo" class="sub">Nova categoria</h3>
-          <form id="form-cat" class="form">
+          <form id="form-cat" class="form so-edicao">
             <label class="campo">Nome<input id="cat-nome" maxlength="60"></label>
             <label class="campo">Tipo<select id="cat-tipo"><option value="Despesa">Despesa</option><option value="Receita">Receita</option><option value="Reserva">Guardar (reserva)</option><option value="Fora">Fora do resultado</option></select></label>
             <label class="campo" id="cat-grupo-campo">Grupo (para gastos e DRE)<select id="cat-grupo"><option>Essenciais</option><option>Estilo de vida</option><option>Repasses a prestadores</option><option>Família e empréstimos</option><option>Juros e tarifas</option><option>Não identificadas</option></select></label>
@@ -248,7 +249,7 @@
 
       <!-- LANÇAMENTOS -->
       <section id="lancamentos" class="pagina" hidden>
-        <div class="card" id="card-importar">
+        <div class="card so-edicao" id="card-importar">
           <div class="barra"><h2>Importar extrato bancário</h2>
             <button class="btn primario" type="button" id="btn-importar">Escolher arquivo do extrato</button>
             <input type="file" id="arquivo-extrato" accept=".ofx,.qfx,.csv,.txt" hidden>
@@ -268,7 +269,7 @@
             </div>
           </div>
         </div>
-        <div class="card">
+        <div class="card so-edicao">
           <h2 id="lanc-titulo">Novo lançamento</h2>
           <form id="form-lanc" class="form">
             <label class="campo">Data<input id="lanc-data" type="date"></label>
@@ -296,7 +297,30 @@
 
       <!-- CONFIGURAÇÕES -->
       <section id="config" class="pagina" hidden>
-        <div class="card">
+        <div class="card so-admin" id="card-equipe">
+          <h2>Equipe</h2>
+          <p class="dica">Dê acesso a outras pessoas (por exemplo, o seu financeiro). Cada uma entra com o próprio usuário e senha. <b>Só visualizar</b>: vê tudo, mas não altera nada. <b>Pode editar</b>: lança, paga contas, importa extrato e mexe no provisionamento, mas não mexe em Equipe nem nos lembretes. <b>Administrador</b>: faz tudo, como você.</p>
+          <div class="tabela-wrap"><table class="tabela clicavel" id="t-equipe"><thead><tr><th>Nome</th><th>Usuário</th><th>Acesso</th><th>Situação</th><th>Último acesso</th></tr></thead><tbody></tbody></table></div>
+          <h3 class="sub" id="eq-titulo">Incluir pessoa</h3>
+          <form id="form-equipe" class="form">
+            <label class="campo">Nome<input id="eq-nome" maxlength="60" placeholder="Ex.: Maria (financeiro)"></label>
+            <label class="campo">Usuário (para entrar)<input id="eq-usuario" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Ex.: maria"></label>
+            <label class="campo">O que pode fazer<select id="eq-perfil"><option value="Visualizar">Só visualizar</option><option value="Editar">Pode editar</option><option value="Administrador">Administrador</option></select></label>
+            <label class="campo">Acesso<select id="eq-ativo"><option value="Sim">Liberado</option><option value="Não">Bloqueado</option></select></label>
+            <div class="acoes">
+              <button class="btn primario" type="submit" id="eq-salvar">Incluir pessoa</button>
+              <button class="btn" type="button" id="eq-senha" hidden>Gerar nova senha</button>
+              <button class="btn" type="button" id="eq-cancelar" hidden>Cancelar edição</button>
+              <button class="btn perigo" type="button" id="eq-excluir" hidden>Excluir</button>
+            </div>
+          </form>
+          <div class="senha-gerada" id="eq-gerada" hidden>
+            <p><b>Passe estes dados para a pessoa</b> (a senha aparece só agora; ela vai trocar no primeiro acesso):</p>
+            <pre id="eq-gerada-texto"></pre>
+            <div class="acoes-linha"><button class="btn" type="button" id="eq-copiar">Copiar</button><button class="btn" type="button" id="eq-fechar">Já passei, fechar</button></div>
+          </div>
+        </div>
+        <div class="card so-admin">
           <h2>Lembretes por e-mail</h2>
           <p class="dica">Todo dia, no horário escolhido, a planilha manda um e-mail com as contas vencidas ou que vencem nos próximos dias e ainda não foram marcadas como pagas. Nos dias sem nada a vencer, não manda nada.</p>
           <form id="form-config" class="form">
@@ -342,7 +366,7 @@
     </div>
   </div>
 
-  <script src="importar.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="importar.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

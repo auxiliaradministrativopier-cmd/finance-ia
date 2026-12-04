@@ -40,7 +40,8 @@ Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
 - **Categorias** (dentro de Provisionamentos): incluir, renomear, mudar o grupo e desativar categorias. Ficam na aba Categorias da planilha e valem para o app inteiro; ao renomear, lançamentos, contas, a receber e provisionamentos mudam junto.
 - **Dívidas:** valor original, com desconto e status de cada negociação.
 - **Lançamentos:** importar extrato bancário (OFX ou CSV), incluir, editar e excluir lançamentos, com busca e filtro. Na importação, o app sugere a categoria (pelas regras e pelo que você já classificou antes), marca o que já está cadastrado e só grava o que você confirmar. O arquivo do extrato é lido no aparelho e não é guardado.
-- **Configurações:** e-mail, antecedência e horário dos lembretes, e troca de senha.
+- **Configurações:** Equipe, e-mail, antecedência e horário dos lembretes, e troca de senha.
+- **Equipe** (dentro de Configurações, só para o administrador): dá login próprio a outras pessoas, como o financeiro. Cada pessoa tem um acesso: **Só visualizar** (vê tudo, não altera nada), **Pode editar** (lança, paga contas, importa extrato e mexe no provisionamento, mas não mexe em Equipe nem nos lembretes) ou **Administrador** (tudo). Ao incluir alguém ou gerar nova senha, o app mostra uma senha provisória uma única vez; a pessoa troca no primeiro acesso. **Bloqueado** tira o acesso na hora, sem apagar. O app sempre mantém pelo menos um administrador ativo.
 
 O seletor **Período**, no topo, vale para Painel, Gastos, DRE, Fluxo e Lançamentos.
 
@@ -63,6 +64,7 @@ Todo dia, no horário escolhido em Configurações, o Apps Script confere as con
 
 - **Senhas:** a aba Usuarios guarda só um código da senha (hash com sal e um segredo nas propriedades do script). Uma senha digitada direto na planilha vale uma vez e vira código na primeira entrada.
 - **Sessões:** o aparelho guarda só um código de sessão, nunca a senha. A sessão termina depois de 24 h sem uso ou 30 dias depois da entrada. **Sair** encerra a sessão.
+- **Permissões:** quem pode fazer o quê é conferido no Apps Script a cada pedido, não só escondendo botões no site. Quem é "Só visualizar" não consegue gravar nada, mesmo tentando direto.
 - **Tentativas:** 5 senhas erradas seguidas bloqueiam o login por 15 minutos.
 - **Dados:** os lançamentos nunca ficam guardados no aparelho; o site busca na planilha a cada abertura.
 

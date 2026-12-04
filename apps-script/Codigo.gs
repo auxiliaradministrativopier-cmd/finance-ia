@@ -16,7 +16,7 @@
  *   Assim o link do App da Web continua o mesmo.
  */
 
-const VERSAO = '2026-12-03 Finanças Pessoais 1.3 — categorias editáveis';
+const VERSAO = '2026-12-03 Finanças Pessoais 1.4 — equipe e permissões';
 const TZ = 'America/Sao_Paulo';
 
 const SEG = {
@@ -39,8 +39,14 @@ const ABAS = {
   receber: { nome: 'A receber', cols: [['id', 'ID'], ['vencimento', 'Vencimento'], ['mes', 'Mês'], ['cliente', 'Cliente / origem'], ['descricao', 'Descrição'], ['categoria', 'Categoria'], ['valor', 'Valor'], ['status', 'Status'], ['recebidoEm', 'Recebido em']], num: ['valor'] },
   prov: { nome: 'Provisionamentos', cols: [['id', 'ID'], ['mes', 'Mês'], ['tipo', 'Tipo'], ['categoria', 'Categoria'], ['valor', 'Valor']], num: ['valor'] },
   cfg: { nome: 'Config', cols: [['chave', 'Chave'], ['valor', 'Valor']], num: [] },
-  usu: { nome: 'Usuarios', cols: [['usuario', 'Usuário'], ['nome', 'Nome'], ['senha', 'Senha'], ['ativo', 'Ativo'], ['provisoria', 'Senha provisória']], num: [] }
+  usu: { nome: 'Usuarios', cols: [['usuario', 'Usuário'], ['nome', 'Nome'], ['senha', 'Senha'], ['ativo', 'Ativo'], ['provisoria', 'Senha provisória'], ['perfil', 'Perfil'], ['ultimoAcesso', 'Último acesso']], num: [] }
 };
+
+// Perfis da equipe: o administrador faz tudo; "Editar" lança e altera os dados, mas não mexe em equipe nem
+// configurações; "Visualizar" só vê.
+const PERFIS = ['Administrador', 'Editar', 'Visualizar'];
+const SO_ADMIN = ['configSalvar', 'testarLembrete', 'equipeSalvar', 'equipeSenha', 'equipeExcluir'];
+let EXTRA = {};   // campos a mais na resposta (ex.: senha provisória gerada para alguém da equipe)
 
 const CONFIG_PADRAO = { email_lembrete: '', antecedencia_dias: '3', lembrete_ativo: 'Sim', hora_lembrete: '7', endereco_site: '' };
 
@@ -67,14 +73,18 @@ function doPost(e) {
       if (!conta) { Utilities.sleep(800); registrarFalha(usuario); return json({ ok: false, codigo: 'senha', erro: 'Usuário ou senha incorretos.' }); }
       limparFalhas(usuario);
       token = abrirSessao(conta);
-      return json({ ok: true, token, nome: conta.nome, usuario: conta.usuario, senhaProvisoria: conta.provisoria, dados: dados() });
+      return json({ ok: true, token, nome: conta.nome, usuario: conta.usuario, perfil: conta.perfil, senhaProvisoria: conta.provisoria, dados: dados(conta) });
     }
     conta = contaDaSessao(req.token);
     if (!conta) return json({ ok: false, codigo: 'sessao', erro: 'Sua sessão terminou. Entre de novo.' });
-    const base = { ok: true, nome: conta.nome, usuario: conta.usuario };
+    const base = { ok: true, nome: conta.nome, usuario: conta.usuario, perfil: conta.perfil };
+    EXTRA = {};
+
+    if (SO_ADMIN.indexOf(req.acao) >= 0 && conta.perfil !== 'Administrador') throw falha('Só o administrador pode fazer isso.');
+    if (conta.perfil === 'Visualizar' && ['dados', 'sair', 'trocarSenha'].indexOf(req.acao) < 0) throw falha('Seu acesso é só para visualizar. Peça ao administrador para mudar.');
 
     switch (req.acao) {
-      case 'dados': return json(Object.assign(base, { dados: dados() }));
+      case 'dados': return json(Object.assign(base, { dados: dados(conta) }));
       case 'sair': encerrarSessao(req.token); return json({ ok: true });
       case 'trocarSenha': return json(Object.assign(base, { msg: trocarSenha(conta, req) }));
       case 'testarLembrete': return json(Object.assign(base, { msg: enviarLembretes(true) }));
@@ -99,10 +109,13 @@ function doPost(e) {
       case 'receitaSalvar': msg = receitaSalvar(req.item || {}); break;
       case 'receitaExcluir': msg = excluir('rec', req.id, 'Receita prevista excluída.'); break;
       case 'configSalvar': msg = configSalvar(req.item || {}); break;
+      case 'equipeSalvar': msg = equipeSalvar(conta, req.item || {}); break;
+      case 'equipeSenha': msg = equipeSenha(conta, req.usuario); break;
+      case 'equipeExcluir': msg = equipeExcluir(conta, req.usuario); break;
       default: return json({ ok: false, erro: 'Ação desconhecida.' });
     }
     SpreadsheetApp.flush();
-    return json(Object.assign(base, { msg, dados: dados() }));
+    return json(Object.assign(base, EXTRA, { msg, dados: dados(conta) }));
   } catch (err) {
     return json({ ok: false, erro: err && err.publico ? err.message : 'Não foi possível concluir: ' + (err && err.message || err) });
   } finally {
@@ -183,7 +196,7 @@ function gravar(chave, obj, row) {
   const r = row || A.sh.getLastRow() + 1;
   const rng = A.sh.getRange(r, 1, 1, A.largura);
   // datas e meses ficam como texto, para não mudarem com o fuso
-  ['data', 'mes', 'inicio', 'id', 'conta', 'vencimento', 'recebidoEm'].forEach(k => { if (A.idx[k] >= 0) A.sh.getRange(r, A.idx[k] + 1).setNumberFormat('@'); });
+  ['data', 'mes', 'inicio', 'id', 'conta', 'vencimento', 'recebidoEm', 'ultimoAcesso', 'usuario'].forEach(k => { if (A.idx[k] >= 0) A.sh.getRange(r, A.idx[k] + 1).setNumberFormat('@'); });
   rng.setValues([linha]);
   return r;
 }
@@ -195,9 +208,9 @@ function excluir(chave, id, msg) {
 }
 
 // ---------------------------------------------------------------- dados para o site
-function dados() {
+function dados(conta) {
   const cfg = lerConfig();
-  return {
+  const d = {
     lancamentos: linhas('lanc').map(semRow),
     contas: linhas('contas').map(semRow),
     pagamentos: linhas('pag').map(semRow),
@@ -210,6 +223,9 @@ function dados() {
     hoje: hojeIso(),
     versao: VERSAO
   };
+  // só o administrador recebe a lista da equipe (nunca as senhas)
+  if (conta && conta.perfil === 'Administrador') d.equipe = linhas('usu').map(u => ({ usuario: u.usuario.toLowerCase(), nome: u.nome, perfil: perfilDe(u), ativo: u.ativo === 'Não' ? 'Não' : 'Sim', provisoria: u.provisoria === 'Sim' ? 'Sim' : 'Não', ultimoAcesso: u.ultimoAcesso }));
+  return d;
 }
 function semRow(o) { const c = Object.assign({}, o); delete c._row; return c; }
 
@@ -590,10 +606,12 @@ function autorizar() {
   const U = linhas('usu');
   if (!U.length) {
     const senha = senhaAleatoria();
-    gravar('usu', { usuario: 'alexsandro', nome: 'Alexsandro', senha: senha, ativo: 'Sim', provisoria: 'Sim' });
+    gravar('usu', { usuario: 'alexsandro', nome: 'Alexsandro', senha: senha, ativo: 'Sim', provisoria: 'Sim', perfil: 'Administrador' });
     msg = 'Login criado. Usuário: alexsandro  |  Senha provisória: ' + senha + '  (troque em Configurações depois de entrar)';
   } else {
     let n = 0;
+    // logins antigos, sem perfil, são do dono: viram Administrador
+    U.forEach(u => { if (!u.perfil) gravar('usu', { perfil: 'Administrador' }, u._row); });
     U.forEach(u => { if (u.senha && !ehHash(u.senha)) { /* vira código na primeira entrada */ n++; } });
     msg = 'Logins já existem (' + U.length + '). ' + (n ? n + ' senha(s) em texto: viram código na próxima entrada.' : '');
   }
@@ -646,8 +664,8 @@ function autenticar(usuario, senha) {
   if (!usuario || !senha) return null;
   const us = linhas('usu').find(u => u.usuario.toLowerCase() === usuario);
   if (!us || us.ativo === 'Não' || !conferirSenha(senha.trim(), us.senha)) return null;
-  if (!ehHash(us.senha)) gravar('usu', { senha: hashSenha(senha.trim()) }, us._row);
-  return { usuario: us.usuario.toLowerCase(), nome: us.nome || us.usuario, provisoria: us.provisoria === 'Sim' };
+  gravar('usu', ehHash(us.senha) ? { ultimoAcesso: agora() } : { senha: hashSenha(senha.trim()), ultimoAcesso: agora() }, us._row);
+  return { usuario: us.usuario.toLowerCase(), nome: us.nome || us.usuario, perfil: perfilDe(us), provisoria: us.provisoria === 'Sim' };
 }
 function trocarSenha(conta, r) {
   const nova = String(r.nova || '').trim();
@@ -678,7 +696,7 @@ function contaDaSessao(token) {
   const us = linhas('usu').find(u => u.usuario.toLowerCase() === s.u);
   if (!us || us.ativo === 'Não') { props.deleteProperty(k); return null; }
   if (t - s.v > 5 * 60e3) { s.v = t; props.setProperty(k, JSON.stringify(s)); }
-  return { usuario: s.u, nome: us.nome || us.usuario };
+  return { usuario: s.u, nome: us.nome || us.usuario, perfil: perfilDe(us) };
 }
 function encerrarSessao(token) {
   if (/^[0-9a-f]{64}$/.test(String(token || ''))) PropertiesService.getScriptProperties().deleteProperty(chaveSessao(token));
@@ -704,3 +722,61 @@ function registrarFalha(u) {
   if (n >= SEG.tentativas) { c.put('BLOQ_' + u.slice(0, 40), String(Date.now() + SEG.bloqueioMin * 60e3), SEG.bloqueioMin * 60); c.remove(k); }
 }
 function limparFalhas(u) { CacheService.getScriptCache().remove('FAIL_' + u.slice(0, 40)); }
+
+// ---------------------------------------------------------------- equipe (logins de outras pessoas)
+function perfilDe(u) { return PERFIS.indexOf(u.perfil) >= 0 ? u.perfil : 'Administrador'; }
+function adminsAtivos(U, exceto) { return U.filter(u => u.usuario.toLowerCase() !== exceto && u.ativo !== 'Não' && perfilDe(u) === 'Administrador').length; }
+function encerrarSessoesDe(usuario) {
+  const props = PropertiesService.getScriptProperties(), all = props.getProperties();
+  Object.keys(all).filter(k => k.indexOf('SESS_') === 0).forEach(k => {
+    let s; try { s = JSON.parse(all[k]); } catch (e) { s = null; }
+    if (!s || s.u === usuario) props.deleteProperty(k);
+  });
+}
+function equipeSalvar(conta, v) {
+  const U = linhas('usu');
+  const nome = texto(v.nome, 60);
+  const perfil = PERFIS.indexOf(v.perfil) >= 0 ? v.perfil : '';
+  const ativo = v.ativo === 'Não' ? 'Não' : 'Sim';
+  if (!nome) throw falha('Informe o nome da pessoa.');
+  if (!perfil) throw falha('Escolha o que a pessoa pode fazer.');
+  const original = texto(v.original, 30).toLowerCase();
+  if (original) {
+    const us = U.find(u => u.usuario.toLowerCase() === original);
+    if (!us) throw falha('Pessoa não encontrada.');
+    if (original === conta.usuario && (perfil !== 'Administrador' || ativo === 'Não')) throw falha('Você não pode tirar o seu próprio acesso de administrador.');
+    if (perfilDe(us) === 'Administrador' && (perfil !== 'Administrador' || ativo === 'Não') && !adminsAtivos(U, original)) throw falha('Precisa sobrar pelo menos um administrador ativo.');
+    gravar('usu', { nome, perfil, ativo }, us._row);
+    if (ativo === 'Não') encerrarSessoesDe(original);
+    return 'Dados de ' + nome + ' salvos.';
+  }
+  const usuario = texto(v.usuario, 30).toLowerCase();
+  if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) throw falha('O usuário precisa ter de 3 a 30 letras minúsculas, números, ponto, hífen ou sublinhado (sem espaço e sem acento).');
+  if (U.some(u => u.usuario.toLowerCase() === usuario)) throw falha('Já existe alguém com o usuário "' + usuario + '".');
+  const senha = senhaAleatoria();
+  gravar('usu', { usuario, nome, senha: hashSenha(senha), ativo, provisoria: 'Sim', perfil, ultimoAcesso: '' });
+  EXTRA = { senhaGerada: senha, usuarioGerado: usuario };
+  return nome + ' foi incluído(a) na equipe.';
+}
+function equipeSenha(conta, usuario) {
+  usuario = texto(usuario, 30).toLowerCase();
+  if (usuario === conta.usuario) throw falha('Para a sua própria senha, use "Trocar senha".');
+  const us = linhas('usu').find(u => u.usuario.toLowerCase() === usuario);
+  if (!us) throw falha('Pessoa não encontrada.');
+  const senha = senhaAleatoria();
+  gravar('usu', { senha: hashSenha(senha), provisoria: 'Sim' }, us._row);
+  encerrarSessoesDe(usuario);
+  limparFalhas(usuario);
+  EXTRA = { senhaGerada: senha, usuarioGerado: usuario };
+  return 'Nova senha provisória gerada para ' + (us.nome || usuario) + '.';
+}
+function equipeExcluir(conta, usuario) {
+  usuario = texto(usuario, 30).toLowerCase();
+  if (usuario === conta.usuario) throw falha('Você não pode excluir o seu próprio login.');
+  const U = linhas('usu'), us = U.find(u => u.usuario.toLowerCase() === usuario);
+  if (!us) throw falha('Pessoa não encontrada.');
+  if (perfilDe(us) === 'Administrador' && us.ativo !== 'Não' && !adminsAtivos(U, usuario)) throw falha('Precisa sobrar pelo menos um administrador ativo.');
+  aba('usu').sh.deleteRow(us._row);
+  encerrarSessoesDe(usuario);
+  return (us.nome || usuario) + ' foi removido(a) da equipe.';
+}
