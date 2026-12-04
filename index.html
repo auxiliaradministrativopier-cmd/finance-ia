@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="estilo.css?v=5">
-  <script src="config.js?v=5"></script>
+  <link rel="stylesheet" href="estilo.css?v=6">
+  <script src="config.js?v=6"></script>
 </head>
 <body>
   <!-- ================= ENTRADA ================= -->
@@ -192,7 +192,13 @@
             <p class="dica">Escolha a linha, o valor e de qual mês até qual mês. Ex.: Saúde, R$ 380, de jan a dez. Depois clique em Salvar provisionamento.</p>
             <div class="form">
               <label class="campo">Tipo<select id="ed-tipo"><option value="Despesa">Despesa</option><option value="Receita">Receita</option><option value="Reserva">Guardar</option></select></label>
-              <label class="campo">Categoria<select id="ed-cat"></select></label>
+              <div class="campo campo-cat">Categoria
+                <div class="linha-cat"><select id="ed-cat" aria-label="Categoria"></select>
+                  <button type="button" class="mini" id="ed-cat-nova">+ Nova</button>
+                  <button type="button" class="mini" id="ed-cat-renomear">Renomear</button>
+                  <button type="button" class="mini perigo" id="ed-cat-excluir">Excluir</button>
+                </div>
+              </div>
               <label class="campo">Valor por mês (R$)<input id="ed-valor" inputmode="decimal" placeholder="0,00"></label>
               <label class="campo">De<select id="ed-de"></select></label>
               <label class="campo">Até<select id="ed-ate"></select></label>
@@ -320,9 +326,23 @@
       </section>
     </main>
     <div class="carregando" id="carregando" hidden><div class="spinner"></div></div>
+    <div class="modal-fundo" id="modal-cat" hidden>
+      <form class="modal" id="form-modal-cat" role="dialog" aria-modal="true" aria-labelledby="modal-cat-titulo">
+        <h2 id="modal-cat-titulo">Nova categoria</h2>
+        <label class="campo">Nome<input id="mc-nome" maxlength="60" autocomplete="off"></label>
+        <label class="campo" id="mc-tipo-campo">Tipo<select id="mc-tipo"><option value="Despesa">Despesa</option><option value="Receita">Receita</option><option value="Reserva">Guardar (reserva)</option><option value="Fora">Fora do resultado</option></select></label>
+        <label class="campo" id="mc-grupo-campo">Grupo (para gastos e DRE)<select id="mc-grupo"><option>Essenciais</option><option>Estilo de vida</option><option>Repasses a prestadores</option><option>Família e empréstimos</option><option>Juros e tarifas</option><option>Não identificadas</option></select></label>
+        <p class="dica" id="mc-aviso" hidden></p>
+        <div class="acoes-linha">
+          <button class="btn primario" type="submit" id="mc-salvar">Salvar</button>
+          <button class="btn perigo" type="button" id="mc-excluir" hidden>Excluir</button>
+          <button class="btn" type="button" id="mc-cancelar">Cancelar</button>
+        </div>
+      </form>
+    </div>
   </div>
 
-  <script src="importar.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="importar.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

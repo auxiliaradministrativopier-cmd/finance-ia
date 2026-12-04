@@ -734,6 +734,72 @@ $('t-prov').addEventListener('click', (e) => {
 
 // ---------------------------------------------------------------- categorias
 const CAT = { edit: '', filtro: '' };
+const MC = { cat: null };
+const temCatsNaPlanilha = () => !!(S.dados.categorias && S.dados.categorias.length);
+const acharCat = (tipo, nome) => (S.dados.categorias || []).find((x) => x.tipo === tipo && x.nome === nome);
+function precisaAtualizar() {
+  if (temCatsNaPlanilha()) return false;
+  toast('Para incluir, renomear ou excluir categorias, atualize o Apps Script da planilha para a versão 1.3 (rode "autorizar" e publique uma nova versão).', true);
+  return true;
+}
+function abrirModalCat(tipo, nome) {
+  if (precisaAtualizar()) return;
+  const c = nome ? acharCat(tipo, nome) : null;
+  if (nome && !c) return toast('Categoria não encontrada na planilha. Clique em Atualizar e tente de novo.', true);
+  MC.cat = c;
+  $('modal-cat-titulo').textContent = c ? 'Renomear categoria' : 'Nova categoria';
+  $('mc-nome').value = c ? c.nome : '';
+  $('mc-tipo').value = c ? c.tipo : (tipo || 'Despesa');
+  $('mc-tipo-campo').hidden = !!c;
+  $('mc-grupo').value = c && c.grupo ? c.grupo : 'Essenciais';
+  $('mc-grupo-campo').hidden = $('mc-tipo').value !== 'Despesa';
+  $('mc-excluir').hidden = !c;
+  const n = c ? (usoCats()[c.tipo + '|' + c.nome] || 0) : 0;
+  $('mc-aviso').textContent = c && n ? 'Usada em ' + n + ' lançamento(s). Ao renomear, eles mudam junto.' : '';
+  $('mc-aviso').hidden = !(c && n);
+  $('modal-cat').hidden = false;
+  setTimeout(() => $('mc-nome').focus(), 30);
+}
+const fecharModalCat = () => { $('modal-cat').hidden = true; MC.cat = null; };
+async function excluirCatPorNome(tipo, nome) {
+  if (precisaAtualizar()) return;
+  const c = acharCat(tipo, nome);
+  if (!c) return toast('Categoria não encontrada na planilha.', true);
+  if (PROV.sujo) return toast('Salve o provisionamento antes de excluir uma categoria.', true);
+  const usos = (usoCats()[c.tipo + '|' + c.nome] || 0) + S.dados.contas.filter((x) => x.categoria === c.nome).length +
+    (S.dados.provisionamentos || []).filter((p) => p.tipo === c.tipo && p.categoria === c.nome).length;
+  if (usos) {
+    if (!confirm('"' + c.nome + '" está em ' + usos + ' registro(s) (lançamentos, contas ou provisionamento), por isso não dá para apagar sem perder o histórico.\n\nQuer DESATIVAR? Ela some das listas e da tabela (se não tiver valor no ano), mas o histórico continua.')) return;
+    await acao('categoriaSalvar', { item: { id: c.id, nome: c.nome, tipo: c.tipo, grupo: c.grupo, ativa: 'Não' } }).catch(() => {});
+    fecharModalCat(); return;
+  }
+  if (!confirm('Excluir a categoria "' + c.nome + '"?')) return;
+  await acao('categoriaExcluir', { id: c.id }).catch(() => {});
+  fecharModalCat();
+}
+$('mc-tipo').addEventListener('change', () => { $('mc-grupo-campo').hidden = $('mc-tipo').value !== 'Despesa'; });
+$('mc-cancelar').addEventListener('click', fecharModalCat);
+$('modal-cat').addEventListener('click', (e) => { if (e.target === $('modal-cat')) fecharModalCat(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modal-cat').hidden) fecharModalCat(); });
+$('mc-excluir').addEventListener('click', () => { if (MC.cat) excluirCatPorNome(MC.cat.tipo, MC.cat.nome); });
+$('form-modal-cat').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const nome = $('mc-nome').value.trim(), c = MC.cat;
+  if (!nome) return toast('Informe o nome.', true);
+  if (c && c.nome !== nome && PROV.sujo) return toast('Salve o provisionamento antes de renomear uma categoria.', true);
+  const tipo = c ? c.tipo : $('mc-tipo').value;
+  acao('categoriaSalvar', { item: { id: c ? c.id : '', nome, tipo, grupo: $('mc-grupo').value, ativa: 'Sim' } })
+    .then(() => { fecharModalCat(); if ($('ed-tipo').value === tipo) { preencherEditor(); $('ed-cat').value = nome; } }).catch(() => {});
+});
+$('t-prov').addEventListener('click', (e) => {
+  const ed = e.target.closest('[data-cat-edit]'), del = e.target.closest('[data-cat-del]'), nova = e.target.closest('[data-cat-nova]');
+  if (ed) { const [t, n] = ed.dataset.catEdit.split('|'); abrirModalCat(t, n); }
+  else if (del) { const [t, n] = del.dataset.catDel.split('|'); excluirCatPorNome(t, n); }
+  else if (nova) abrirModalCat(nova.dataset.catNova, '');
+});
+$('ed-cat-nova').addEventListener('click', () => abrirModalCat($('ed-tipo').value, ''));
+$('ed-cat-renomear').addEventListener('click', () => { if ($('ed-cat').value) abrirModalCat($('ed-tipo').value, $('ed-cat').value); });
+$('ed-cat-excluir').addEventListener('click', () => { if ($('ed-cat').value) excluirCatPorNome($('ed-tipo').value, $('ed-cat').value); });
 function usoCats() {
   const u = {}, gt = { Receita: 'Receita', Despesa: 'Despesa', Reserva: 'Reserva', 'Fora do resultado': 'Fora' };
   S.dados.lancamentos.forEach((l) => { const k = (gt[l.grupo] || '') + '|' + l.categoria; u[k] = (u[k] || 0) + 1; });
@@ -789,11 +855,15 @@ function desenharProv() {
     cats().forEach((c) => {
       let tot = 0;
       const inativa = !nomesCats(tipo).includes(c);
-      html += '<tr class="' + (inativa ? 'inativa' : '') + '"><td class="fixa"><button type="button" class="linha-ed" data-linha="' + esc(tipo + '|' + c) + '" title="Editar esta linha">' + esc(c) + (inativa ? ' (inativa)' : '') + '</button></td>' + meses.map((m) => {
+      const ref = esc(tipo + '|' + c);
+      html += '<tr class="' + (inativa ? 'inativa' : '') + '"><td class="fixa"><div class="nome-linha"><button type="button" class="linha-ed" data-linha="' + ref + '" title="Lançar valores nesta linha">' + esc(c) + (inativa ? ' (inativa)' : '') + '</button>' +
+        '<button type="button" class="ic" data-cat-edit="' + ref + '" title="Renomear" aria-label="Renomear ' + esc(c) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>' +
+        '<button type="button" class="ic del" data-cat-del="' + ref + '" title="Excluir" aria-label="Excluir ' + esc(c) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button></div></td>' + meses.map((m) => {
         const v = PROV.valores[pk(tipo, c, m)] || 0; tot += v;
         return '<td><input inputmode="decimal" data-prov="' + esc(pk(tipo, c, m)) + '" value="' + (v ? esc(F.num2(v)) : '') + '" aria-label="' + esc(c + ' em ' + m) + '"></td>';
       }).join('') + '<td class="r" data-prov-tot="' + esc(tipo + '|' + c) + '">' + esc(F.brl(tot)) + '</td></tr>';
     });
+    html += '<tr class="incluir"><td class="fixa"><button type="button" data-cat-nova="' + tipo + '">+ Incluir ' + (tipo === 'Receita' ? 'receita' : tipo === 'Despesa' ? 'despesa' : 'em Guardar') + '</button></td><td colspan="13"></td></tr>';
   });
   tb.tBodies[0].innerHTML = html;
   desenharTotaisProv();
