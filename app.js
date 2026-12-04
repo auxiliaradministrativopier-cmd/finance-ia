@@ -1,4 +1,4 @@
-// Finanças Pessoais — site. Conversa com a planilha pelo Apps Script (endereço em config.js).
+// Gestão Financeira — site. Conversa com a planilha pelo Apps Script (endereço em config.js).
 'use strict';
 // Endereço da planilha: a que a pessoa conectou neste aparelho ou, se nenhuma, a padrão do config.js.
 const CHAVE_PLANILHA = 'financas-planilha';
@@ -164,7 +164,7 @@ $('form-planilha').addEventListener('submit', async (e) => {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
     const r = await (await fetch(url, { redirect: 'follow', signal: ctl.signal })).json();
     clearTimeout(t);
-    if (!r || r.app !== 'Finanças Pessoais') throw new Error('x');
+    if (!r || !['Gestão Financeira', 'Finanças Pessoais'].includes(r.app)) throw new Error('x');
     try { localStorage.setItem(CHAVE_PLANILHA, url); localStorage.removeItem(CHAVE_SESSAO); } catch (er) {}
     API = url; S.token = '';
     $('form-planilha').hidden = true; $('form-login').hidden = false; $('planilha-url').value = '';

@@ -1,7 +1,7 @@
-// Finanças Pessoais: service worker. Permite instalar o app e abrir a tela mesmo sem internet.
+// Gestão Financeira: service worker. Permite instalar o app e abrir a tela mesmo sem internet.
 // Arquivos do próprio site: busca na internet primeiro e guarda uma cópia; sem conexão, usa a última cópia.
 // Os dados (planilha) não passam por aqui e nunca ficam guardados no aparelho.
-const CACHE = 'financas-v9';
+const CACHE = 'financas-v10';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);

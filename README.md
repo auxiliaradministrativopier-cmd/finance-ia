@@ -1,9 +1,9 @@
-# Finanças Pessoais
+# Gestão Financeira
 
 App para controlar as finanças pessoais: contas a pagar com vencimento, análise de gastos, DRE mensal, fluxo de caixa, painel de indicadores, dívidas e lançamentos. Funciona no computador e no celular (pode ser instalado como app).
 
 - **Site:** publicado pelo GitHub Pages a partir deste repositório.
-- **Dados:** ficam na planilha do Google "Finanças Pessoais" (abas Lancamentos, Contas, Pagamentos, Dividas, Receitas previstas, A receber, Provisionamentos, Categorias, Config e Usuarios; as abas novas são criadas sozinhas no primeiro uso. A aba Receitas previstas, das versões antigas, não é mais usada).
+- **Dados:** ficam na planilha do Google "Gestão Financeira" (abas Lancamentos, Contas, Pagamentos, Dividas, Receitas previstas, A receber, Provisionamentos, Categorias, Config e Usuarios; as abas novas são criadas sozinhas no primeiro uso. A aba Receitas previstas, das versões antigas, não é mais usada).
 - **Ligação entre os dois:** o código em `apps-script/Codigo.gs`, instalado na planilha em Extensões → Apps Script.
 
 Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
@@ -20,7 +20,7 @@ Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
 
 ## Instalação (uma vez só)
 
-1. **Planilha.** Suba o arquivo `Finanças Pessoais - planilha inicial.xlsx` no Google Drive, abra e use **Arquivo → Salvar como Planilhas Google**. Renomeie para "Finanças Pessoais".
+1. **Planilha.** Suba o arquivo `Finanças Pessoais - planilha inicial.xlsx` no Google Drive, abra e use **Arquivo → Salvar como Planilhas Google**. Renomeie para "Gestão Financeira".
 2. **Apps Script.** Na planilha: **Extensões → Apps Script**. Apague o que estiver lá, cole todo o `apps-script/Codigo.gs` e salve.
 3. **Autorizar.** No editor, escolha a função `autorizar` e clique em **Executar**. Aceite as permissões (planilha, envio de e-mail e gatilho diário). O **Registro de execução** mostra o usuário (`alexsandro`) e a **senha provisória**.
 4. **Implantar.** **Implantar → Nova implantação → App da Web**. Executar como: **Eu**. Quem pode acessar: **Qualquer pessoa**. Copie o link que termina em `/exec`.
@@ -51,7 +51,7 @@ Cada pessoa usa o mesmo site com uma planilha própria, no Google Drive dela. Ni
 
 - Divulgue a página **Como começar**: `comecar.html` (link também na tela de entrada).
 - Ela leva à **planilha modelo** (vazia, com o código), pelo link "Fazer uma cópia".
-- Na cópia, o menu **Finanças → 1. Configurar e criar meu login** cria o login a partir do e-mail da pessoa e já cadastra esse e-mail para os lembretes.
+- Na cópia, o menu **Gestão Financeira → 1. Configurar e criar meu login** cria o login a partir do e-mail da pessoa e já cadastra esse e-mail para os lembretes.
 - A pessoa publica o App da Web e, no site, clica em **Usar minha própria planilha** e cola o endereço. O aparelho lembra a escolha; **Voltar para a planilha padrão** desfaz.
 - O site só aceita endereços `https://script.google.com/macros/s/…/exec`, para a senha nunca ir para outro lugar.
 - Ao mudar o código, atualize também a planilha modelo (Extensões → Apps Script). Quem já copiou precisa colar a versão nova na própria planilha.

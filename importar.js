@@ -1,4 +1,4 @@
-// Finanças Pessoais — leitura de extrato bancário (OFX e CSV) e sugestão de categoria.
+// Gestão Financeira — leitura de extrato bancário (OFX e CSV) e sugestão de categoria.
 // Tudo acontece no próprio aparelho: o arquivo do extrato não é enviado para lugar nenhum;
 // só os lançamentos que você confirmar vão para a planilha.
 'use strict';

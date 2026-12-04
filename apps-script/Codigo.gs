@@ -1,10 +1,10 @@
 /**
- * Finanças Pessoais — banco de dados na planilha do Google.
+ * Gestão Financeira — banco de dados na planilha do Google.
  *
  * Como instalar (uma vez só):
  *  1. Faça uma cópia da planilha modelo (ela já vem com este código) ou, numa planilha nova,
  *     abra Extensões → Apps Script, apague o que estiver lá, cole este arquivo inteiro e salve.
- *  2. Na planilha, use o menu "Finanças → 1. Configurar e criar meu login" (ou, no editor, rode a função
+ *  2. Na planilha, use o menu "Gestão Financeira → 1. Configurar e criar meu login" (ou, no editor, rode a função
  *     "autorizar"). Autorize quando o Google pedir. Aparece o seu usuário e a senha provisória.
  *  3. Implantar → Nova implantação → tipo "App da Web".
  *       Executar como: Eu   |   Quem pode acessar: Qualquer pessoa
@@ -16,7 +16,7 @@
  *   Assim o link do App da Web continua o mesmo.
  */
 
-const VERSAO = '2026-12-04 Finanças Pessoais 1.5 — planilha modelo para outras pessoas';
+const VERSAO = '2026-12-04 Gestão Financeira 1.5 — planilha modelo para outras pessoas';
 const SITE = 'https://auxiliaradministrativopier-cmd.github.io/finance-ia/';
 const TZ = 'America/Sao_Paulo';
 
@@ -53,7 +53,7 @@ const CONFIG_PADRAO = { email_lembrete: '', antecedencia_dias: '3', lembrete_ati
 
 // ---------------------------------------------------------------- entrada da API
 function doGet() {
-  return json({ ok: true, app: 'Finanças Pessoais', versao: VERSAO });
+  return json({ ok: true, app: 'Gestão Financeira', versao: VERSAO });
 }
 
 function doPost(e) {
@@ -587,7 +587,7 @@ function enviarLembretes(forcar) {
     (receber.length ? 'A RECEBER\n' + receber.map(x => '- ' + x.cliente + ' · ' + dm(x.vencimento) + ' · ' + brl(x.valor) + ' · ' + sitRec(x)).join('\n') + '\nTotal: ' + brl(totalRec) : '');
   const vencidas = itens.filter(x => x.dias < 0).length;
   const assunto = (itens.length ? 'Contas a pagar' : 'Valores a receber') + (itens.length && receber.length ? ' e a receber' : '') + ' – ' + dm(hoje) + (vencidas ? ' (' + vencidas + ' vencida' + (vencidas > 1 ? 's' : '') + ')' : '');
-  MailApp.sendEmail({ to: para, subject: assunto, body: corpo, htmlBody: html, name: 'Finanças Pessoais' });
+  MailApp.sendEmail({ to: para, subject: assunto, body: corpo, htmlBody: html, name: 'Gestão Financeira' });
   return 'Lembrete enviado para ' + para + ' com ' + itens.length + ' conta(s) a pagar e ' + receber.length + ' a receber.';
 }
 
@@ -792,7 +792,7 @@ function equipeExcluir(conta, usuario) {
 // ---------------------------------------------------------------- menu na planilha (para quem copiou o modelo)
 function onOpen() {
   try {
-    SpreadsheetApp.getUi().createMenu('Finanças')
+    SpreadsheetApp.getUi().createMenu('Gestão Financeira')
       .addItem('1. Configurar e criar meu login', 'configurar')
       .addItem('2. Como publicar e abrir o app', 'comoPublicar')
       .addToUi();
@@ -800,7 +800,7 @@ function onOpen() {
 }
 function configurar() {
   const msg = autorizar();
-  SpreadsheetApp.getUi().alert('Finanças Pessoais', msg + '\n\nAnote o usuário e a senha. Agora vá em "Finanças → 2. Como publicar e abrir o app".', SpreadsheetApp.getUi().ButtonSet.OK);
+  SpreadsheetApp.getUi().alert('Gestão Financeira', msg + '\n\nAnote o usuário e a senha. Agora vá em "Gestão Financeira → 2. Como publicar e abrir o app".', SpreadsheetApp.getUi().ButtonSet.OK);
 }
 function comoPublicar() {
   SpreadsheetApp.getUi().alert('Como publicar e abrir o app',

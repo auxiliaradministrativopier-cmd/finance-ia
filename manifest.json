@@ -1,6 +1,6 @@
 {
-  "name": "Finanças Pessoais",
-  "short_name": "Finanças",
+  "name": "Gestão Financeira",
+  "short_name": "Gestão Financeira",
   "description": "Contas a pagar, gastos, DRE e fluxo de caixa.",
   "lang": "pt-BR",
   "start_url": "./",
