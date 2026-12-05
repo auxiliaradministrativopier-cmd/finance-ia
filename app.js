@@ -110,6 +110,9 @@ function aplicarPerfil() {
   const p = S.perfil || 'Administrador';
   document.body.classList.toggle('so-ver', p === 'Visualizar');
   document.body.classList.toggle('nao-admin', p !== 'Administrador');
+  $('u-nome').textContent = S.nome || '';
+  $('u-ini').textContent = (S.nome || '?').trim().charAt(0).toUpperCase();
+  $('u-perfil').textContent = NOME_PERFIL[p] || p;
   const av = $('aviso-perfil');
   av.hidden = p === 'Administrador';
   av.textContent = p === 'Visualizar' ? 'Olá, ' + (S.nome || '') + '. Seu acesso é só para visualizar: dá para ver tudo, mas não alterar.'
@@ -199,17 +202,34 @@ $('btn-tema').addEventListener('click', () => {
   if (S.dados) renderTudo();
 });
 
-// ---------------------------------------------------------------- abas
+// ---------------------------------------------------------------- menu lateral
+function menu(abrir) {
+  $('tela-app').classList.toggle('menu-aberto', abrir);
+  $('fundo-menu').hidden = !abrir;
+  $('btn-menu').setAttribute('aria-expanded', abrir);
+}
 function irPara(id) {
   const paginas = Array.from(document.querySelectorAll('.pagina'));
   if (!paginas.some((p) => p.id === id)) id = 'painel';
   paginas.forEach((p) => { p.hidden = p.id !== id; });
-  document.querySelectorAll('#abas button').forEach((b) => { const on = b.dataset.tab === id; b.classList.toggle('ativa', on); b.setAttribute('aria-selected', on); });
+  document.querySelectorAll('#abas [data-tab], .barra-inferior [data-tab]').forEach((b) => { const on = b.dataset.tab === id; b.classList.toggle('ativa', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const b = document.querySelector('#abas [data-tab="' + id + '"]');
+  if (b) {
+    $('titulo-pagina').textContent = b.textContent.trim();
+    let g = b.previousElementSibling; while (g && !g.classList.contains('grupo-nav')) g = g.previousElementSibling;
+    $('titulo-grupo').textContent = g ? g.textContent : '';
+    document.title = b.textContent.trim() + ' · Gestão Financeira';
+  }
   if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
-  const ativa = document.querySelector('#abas button.ativa'); if (ativa) ativa.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  menu(false);
+  window.scrollTo({ top: 0 });
   if (S.dados) desenharGraficos();
 }
-document.querySelectorAll('#abas button').forEach((b) => b.addEventListener('click', () => irPara(b.dataset.tab)));
+document.querySelectorAll('#abas [data-tab], .barra-inferior [data-tab]').forEach((b) => b.addEventListener('click', () => irPara(b.dataset.tab)));
+$('btn-menu').addEventListener('click', () => menu(true));
+$('btn-mais').addEventListener('click', () => menu(true));
+$('fundo-menu').addEventListener('click', () => menu(false));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('tela-app').classList.contains('menu-aberto')) menu(false); });
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-ir]'); if (a) { e.preventDefault(); irPara(a.dataset.ir); } });
 
 // ---------------------------------------------------------------- período

@@ -13,7 +13,8 @@ Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
 | Arquivo | Para que serve |
 |---|---|
 | `index.html`, `estilo.css`, `app.js` | O site |
-| `importar.js` | Leitura do extrato bancário (OFX e CSV) no próprio aparelho |
+| `vendor/pdfjs/` | pdf.js (Mozilla, Apache 2.0), usado para ler o extrato em PDF no aparelho |
+| `importar.js` | Leitura do extrato bancário (OFX, CSV e PDF) no próprio aparelho |
 | `config.js` | Endereço do Apps Script (link do App da Web, termina em `/exec`) |
 | `manifest.json`, `sw.js`, `icon-*.png` | Instalação como app no celular e no computador |
 | `apps-script/Codigo.gs` | Código que lê e grava na planilha e manda os lembretes por e-mail |
@@ -30,6 +31,8 @@ Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
 
 ## Telas
 
+No computador, o menu fica à esquerda, separado em Visão geral, Dia a dia, Análises, Planejamento e Sistema. No celular, o menu abre pelo botão ☰ e há atalhos na barra de baixo (Painel, Contas, Receber, Lançamentos e Menu).
+
 - **Painel:** resultado, taxa de poupança, renda e gasto médios, contas do próximo mês, peso da renda de clientes, dívidas e reserva, e o gráfico de entradas e saídas por mês.
 - **Contas a pagar:** contas de cada mês com vencimento, parcela e situação (vencida, vence hoje, vence em X dias). Marque como paga na caixa. Embaixo, o cadastro de contas (fixas ou parceladas).
 - **A receber:** salário, clientes e outros valores esperados, com vencimento e status (A receber, Recebido, Cancelado). Dá para repetir um valor por vários meses. Os atrasados entram no e-mail de lembrete e no Painel.
@@ -39,7 +42,7 @@ Nenhum valor, conta ou senha fica neste repositório: tudo fica só na planilha.
 - **Provisionamentos:** planejamento mês a mês por categoria (receitas, despesas e quanto guardar), com saldo do mês e acumulado, preenchimento pela média ou pelas contas cadastradas, editor para lançar um valor de um mês até outro, e previsto x realizado.
 - **Categorias** (dentro de Provisionamentos): incluir, renomear, mudar o grupo e desativar categorias. Ficam na aba Categorias da planilha e valem para o app inteiro; ao renomear, lançamentos, contas, a receber e provisionamentos mudam junto.
 - **Dívidas:** valor original, com desconto e status de cada negociação.
-- **Lançamentos:** importar extrato bancário (OFX ou CSV), incluir, editar e excluir lançamentos, com busca e filtro. Na importação, o app sugere a categoria (pelas regras e pelo que você já classificou antes), marca o que já está cadastrado e só grava o que você confirmar. O arquivo do extrato é lido no aparelho e não é guardado.
+- **Lançamentos:** importar extrato bancário (PDF, OFX ou CSV), incluir, editar e excluir lançamentos, com busca e filtro. Na importação, o app sugere a categoria (pelas regras e pelo que você já classificou antes), marca o que já está cadastrado e só grava o que você confirmar. O arquivo do extrato é lido no aparelho e não é guardado. No PDF (Itaú, Bradesco, Santander e parecidos), o app lê a tabela do extrato, ignora as linhas de saldo e os lançamentos futuros e pede a senha se o PDF tiver uma; PDF escaneado (imagem) não dá para ler.
 - **Configurações:** Equipe, e-mail, antecedência e horário dos lembretes, e troca de senha.
 - **Equipe** (dentro de Configurações, só para o administrador): dá login próprio a outras pessoas, como o financeiro. Cada pessoa tem um acesso: **Só visualizar** (vê tudo, não altera nada), **Pode editar** (lança, paga contas, importa extrato e mexe no provisionamento, mas não mexe em Equipe nem nos lembretes) ou **Administrador** (tudo). Ao incluir alguém ou gerar nova senha, o app mostra uma senha provisória uma única vez; a pessoa troca no primeiro acesso. **Bloqueado** tira o acesso na hora, sem apagar. O app sempre mantém pelo menos um administrador ativo.
 

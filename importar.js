@@ -1,4 +1,4 @@
-// Gestão Financeira — leitura de extrato bancário (OFX e CSV) e sugestão de categoria.
+// Gestão Financeira — leitura de extrato bancário (OFX, CSV e PDF) e sugestão de categoria.
 // Tudo acontece no próprio aparelho: o arquivo do extrato não é enviado para lugar nenhum;
 // só os lançamentos que você confirmar vão para a planilha.
 'use strict';
@@ -175,7 +175,173 @@
     return valor > 0 ? 'Outras entradas' : 'Outros';
   }
 
+
+  // ------------------------------------------------------------ PDF (Itaú, Bradesco, Santander e parecidos)
+  // O texto do PDF é lido aqui mesmo com o pdf.js (pasta vendor/pdfjs). Cada página vira linhas pela altura do
+  // texto; o cabeçalho da tabela (Data, Valor/Crédito/Débito/Movimentos, Saldo) diz em que coluna está cada valor.
+  let pdfjsPromessa = null;
+  function carregarPdfjs() {
+    if (!pdfjsPromessa) {
+      const base = new URL('vendor/pdfjs/', document.baseURI).href;
+      pdfjsPromessa = import(base + 'pdf.min.mjs').then((m) => { m.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs'; return m; })
+        .catch((e) => { pdfjsPromessa = null; throw new Error('Não consegui carregar o leitor de PDF. Confira a internet e tente de novo.'); });
+    }
+    return pdfjsPromessa;
+  }
+  const RE_VALOR = /^\(?[-+−]?\s?(R\$\s?)?\d{1,3}(\.\d{3})*,\d{2}\)?\s?[-+−DC]?$/;
+  const RE_DATA = /^(\d{2})\/(\d{2})(?:\/(\d{2}|\d{4}))?$/;
+  const semAc = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  function valorPdf(s) {
+    let t = String(s).replace(/−/g, '-').replace(/\s/g, '');
+    let neg = /^\(.*\)$/.test(t) || /^-/.test(t) || /-$/.test(t) || /D$/i.test(t);
+    t = t.replace(/[()R$+\-DC]/gi, '');
+    const n = Number(t.replace(/\./g, '').replace(',', '.'));
+    return isFinite(n) ? (neg ? -n : n) : NaN;
+  }
+
+  async function textoPdf(arquivo) {
+    const pdfjs = await carregarPdfjs();
+    const tarefa = pdfjs.getDocument({ data: new Uint8Array(await arquivo.arrayBuffer()), isEvalSupported: false });
+    let cancelou = false;
+    tarefa.onPassword = (atualizar, motivo) => {
+      const s = window.prompt(motivo === 2 ? 'Senha incorreta. Digite a senha do PDF de novo:' : 'Este PDF tem senha (nos bancos costuma ser parte do CPF). Digite a senha:');
+      if (s === null) { cancelou = true; tarefa.destroy(); } else atualizar(s);
+    };
+    let doc;
+    try { doc = await tarefa.promise; } catch (e) {
+      if (cancelou) throw new Error('Importação cancelada: o PDF precisa da senha.');
+      throw new Error('Não consegui abrir este PDF. Ele pode estar danificado.');
+    }
+    const paginas = [];
+    for (let p = 1; p <= doc.numPages; p++) {
+      const pag = await doc.getPage(p);
+      const tc = await pag.getTextContent();
+      // junta pedaços colados (o PDF às vezes quebra uma palavra em vários pedaços)
+      const itens = tc.items.filter((i) => i.str && i.str.trim()).map((i) => ({ s: i.str.replace(/\s+/g, ' ').trim(), x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || 8 }));
+      itens.sort((a, b) => (Math.abs(b.y - a.y) > 2 ? b.y - a.y : a.x - b.x));
+      const linhas = [];
+      itens.forEach((i) => {
+        const l = linhas[linhas.length - 1];
+        if (l && Math.abs(l.y - i.y) <= Math.max(2, i.h * 0.35)) l.itens.push(i); else linhas.push({ y: i.y, h: i.h, itens: [i] });
+      });
+      linhas.forEach((l) => {
+        l.itens.sort((a, b) => a.x - b.x);
+        const junt = [];
+        l.itens.forEach((i) => {
+          const u = junt[junt.length - 1];
+          if (u && i.x - (u.x + u.w) < 0.8 && !(RE_VALOR.test(i.s) && !RE_VALOR.test(u.s))) { u.s += i.s; u.w = i.x + i.w - u.x; } else junt.push(Object.assign({}, i));
+        });
+        // célula com texto e valor grudados ("PIX MARIA -150,00"): separa o valor do fim
+        l.itens = [];
+        junt.forEach((i) => {
+          const m = i.s.match(/^(.*\S)\s+(\(?[-−]?\s?(?:R\$\s?)?\d{1,3}(?:\.\d{3})*,\d{2}\)?[-−DC]?)$/);
+          if (m && !RE_VALOR.test(i.s)) {
+            const frac = m[1].length / i.s.length;
+            l.itens.push({ s: m[1], x: i.x, y: i.y, w: i.w * frac, h: i.h });
+            l.itens.push({ s: m[2], x: i.x + i.w * (1 - m[2].length / i.s.length), y: i.y, w: i.w * m[2].length / i.s.length, h: i.h });
+          } else l.itens.push(i);
+        });
+      });
+      paginas.push(linhas);
+    }
+    return paginas;
+  }
+
+  function lerPdfLinhas(paginas) {
+    const tudo = paginas.map((ls) => ls.map((l) => l.itens.map((i) => i.s).join(' ')).join('\n')).join('\n');
+    const banco = /ita[uú]/i.test(tudo) ? 'Itaú' : /bradesco/i.test(tudo) ? 'Bradesco' : /santander/i.test(tudo) ? 'Santander' : '';
+    // período do extrato, para completar o ano quando a data vem só como dd/mm
+    let fim = null;
+    const per = tudo.match(/(\d{2}\/\d{2}\/\d{4})\s*(?:a|at[eé]|e|-|–)\s*(\d{2}\/\d{2}\/\d{4})/i);
+    if (per) fim = data(per[2]);
+    else { const ds = (tudo.match(/\d{2}\/\d{2}\/\d{4}/g) || []).map(data).sort(); fim = ds[ds.length - 1] || null; }
+    const anoFim = fim ? Number(fim.slice(0, 4)) : new Date().getFullYear();
+    const completar = (dd, mm, aa) => {
+      if (aa) return (aa.length === 2 ? '20' + aa : aa) + '-' + mm + '-' + dd;
+      let d = anoFim + '-' + mm + '-' + dd;
+      if (fim && d > fim) d = (anoFim - 1) + '-' + mm + '-' + dd;
+      return d;
+    };
+    const IGNORAR = /^(saldo|s a l d o|total|subtotal|limite|saldo do dia|saldo anterior|saldo final|saldo dispon|saldo em c|saldo bloq)/i;
+    const RODAPE = /p[aá]gina\s*\d|^extrato|ag[eê]ncia|conta corrente|per[ií]odo|moviment(a[cç][aã]o)? entre|emitid|ouvidoria|\bsac\b|central de|www\.|deficiente|^data\b/i;
+    const out = [];
+    let col = null, dataAtual = '', futuros = false, ultimo = null, pendente = '';
+    paginas.forEach((linhas) => {
+      ultimo = null; pendente = '';
+      linhas.forEach((l) => {
+        const txt = semAc(l.itens.map((i) => i.s).join(' '));
+        // cabeçalho da tabela
+        if (/\bdata\b/.test(txt) && /(valor|credito|debito|moviment|saldo)/.test(txt)) {
+          col = { cred: null, deb: null, val: null, saldo: null, doc: null, xDesc: null };
+          l.itens.forEach((i) => {
+            const s = semAc(i.s), c = i.x + i.w / 2, d = i.x + i.w;
+            if (/credito|entrada/.test(s)) col.cred = d; else if (/debito|saida/.test(s)) col.deb = d;
+            else if (/saldo/.test(s)) col.saldo = d; else if (/valor|moviment/.test(s)) col.val = d;
+            else if (/^(n[ºo°.]?\s*)?(docto|dcto|doc|documento)/.test(s)) col.doc = c;
+            else if (/lancamento|historico|descricao/.test(s) && col.xDesc === null) col.xDesc = i.x;
+          });
+          futuros = false; ultimo = null; pendente = '';
+          return;
+        }
+        if (/lancamentos futuros|agendamentos|programados/.test(txt) && !l.itens.some((i) => RE_VALOR.test(i.s))) { futuros = true; return; }
+        if (futuros) return;
+        const itens = l.itens.slice();
+        let dt = '';
+        const m0 = itens.length && itens[0].s.match(RE_DATA);
+        if (m0 && Number(m0[2]) >= 1 && Number(m0[2]) <= 12) { dt = completar(m0[1], m0[2], m0[3]); itens.shift(); }
+        const valores = [], textos = [];
+        itens.forEach((i) => {
+          if (RE_VALOR.test(i.s)) valores.push(i);
+          else if (col && col.doc !== null && Math.abs(i.x + i.w / 2 - col.doc) < 30 && /^[\d.\-/]+$/.test(i.s)) {} // nº do documento
+          else textos.push(i.s);
+        });
+        const desc = textos.join(' ').replace(/\s+/g, ' ').trim();
+        if (dt) dataAtual = dt;
+        // linha só com texto: continuação do lançamento de cima (Bradesco) ou começo do de baixo
+        if (!valores.length) {
+          if (!desc || RODAPE.test(desc)) return;
+          if (ultimo && !dt && ultimo.y - l.y < ultimo.h * 2.2 && !IGNORAR.test(desc)) { ultimo.item.descricao += ' · ' + desc; ultimo.y = l.y; }
+          else pendente = desc;
+          return;
+        }
+        if (IGNORAR.test(desc) || (!desc && !pendente)) { ultimo = null; pendente = ''; return; }
+        let v = NaN;
+        if (col && (col.cred !== null || col.deb !== null || col.val !== null)) {
+          const alvos = [['cred', col.cred], ['deb', col.deb], ['val', col.val], ['saldo', col.saldo]].filter((a) => a[1] !== null);
+          for (const i of valores) {
+            const d = i.x + i.w;
+            const perto = alvos.reduce((a, b) => (Math.abs(b[1] - d) < Math.abs(a[1] - d) ? b : a));
+            const n = valorPdf(i.s);
+            if (perto[0] === 'cred') { v = Math.abs(n); break; }
+            if (perto[0] === 'deb') { v = -Math.abs(n); break; }
+            if (perto[0] === 'val') { v = n; break; }
+          }
+        } else {
+          v = valorPdf(valores[0].s); // sem cabeçalho: o primeiro valor é o lançamento e o último, o saldo
+          if (valores.length === 1 && /saldo/i.test(txt)) v = NaN;
+        }
+        if (!dataAtual || !isFinite(v) || v === 0) { ultimo = null; return; }
+        const item = { data: dataAtual, valor: Math.round(v * 100) / 100, descricao: [pendente, desc].filter(Boolean).join(' · ') || 'Lançamento' };
+        out.push(item);
+        ultimo = { item, y: l.y, h: l.h }; pendente = '';
+      });
+    });
+    return { banco, itens: out };
+  }
+
+  async function lerPdf(arquivo) {
+    const paginas = await textoPdf(arquivo);
+    if (!paginas.some((ls) => ls.length)) throw new Error('Este PDF não tem texto (parece ser uma imagem ou foto do extrato). Baixe o extrato em PDF direto do app ou site do banco, ou use OFX/CSV.');
+    return lerPdfLinhas(paginas);
+  }
+
   async function ler(arquivo) {
+    const cabeca = new Uint8Array(await arquivo.slice(0, 5).arrayBuffer());
+    if (/\.pdf$/i.test(arquivo.name) || String.fromCharCode.apply(null, cabeca) === '%PDF-') {
+      const r = await lerPdf(arquivo);
+      if (!r.itens.length) throw new Error('Li o PDF, mas não encontrei lançamentos nele. Confira se é o extrato da conta (com as colunas Data, Lançamento/Histórico e Valor ou Crédito/Débito). Se não der, me mande o PDF de exemplo ou use OFX/CSV.');
+      return { formato: 'PDF' + (r.banco ? ' ' + r.banco : ''), itens: r.itens.map((x) => Object.assign(x, { descricao: limpar(x.descricao) })) };
+    }
     const t = await lerTexto(arquivo);
     const ehOfx = /<OFX>|OFXHEADER|<STMTTRN>/i.test(t.slice(0, 5000)) || /\.(ofx|qfx)$/i.test(arquivo.name);
     const itens = ehOfx ? lerOfx(t) : lerCsv(t);
@@ -183,5 +349,5 @@
     return { formato: ehOfx ? 'OFX' : 'CSV', itens: itens.map((x) => Object.assign(x, { descricao: limpar(x.descricao) })) };
   }
 
-  window.Extrato = { ler, limpar, sugerir, aprender, numero, data, chave: (d, v) => (v > 0 ? '+' : '-') + chaveDesc(d) };
+  window.Extrato = { ler, lerPdfLinhas, limpar, sugerir, aprender, numero, data, chave: (d, v) => (v > 0 ? '+' : '-') + chaveDesc(d) };
 })();
