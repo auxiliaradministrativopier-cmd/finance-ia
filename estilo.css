@@ -282,3 +282,18 @@ body.so-ver #t-receber tr, body.so-ver #t-lanc tr, body.so-ver #t-cats tr { curs
 .emoji-grade button:hover { border-color: var(--line-control); }
 .emoji-grade button.ativa, .mini.ativa { border-color: var(--brand); background: var(--brand-soft); }
 .modal { max-height: calc(100vh - 32px); overflow-y: auto; }
+
+/* botões de editar e excluir nas linhas das tabelas */
+.acoes-col { width: 1%; white-space: nowrap; }
+.acoes-ic { display: flex; gap: 4px; justify-content: flex-end; }
+.ic-btn { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink-muted); cursor: pointer; }
+.ic-btn svg { width: 16px; height: 16px; }
+.ic-btn:hover { border-color: var(--brand); color: var(--brand); }
+.ic-btn.del:hover { border-color: var(--danger); color: var(--danger); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.acoes-movel { display: none; }
+@media (max-width: 700px) {
+  #t-contas .acoes-col { display: none; }
+  #t-contas .acoes-movel { display: block; margin-top: 6px; }
+  #t-contas .acoes-movel .acoes-ic { justify-content: flex-start; }
+}

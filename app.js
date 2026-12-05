@@ -467,6 +467,11 @@ function renderPainel() {
 
 // ---------------------------------------------------------------- contas a pagar
 function mesesAgenda() { const h = hoje().slice(0, 7); return [-1, 0, 1, 2, 3].map((k) => somaMes(h, k)); }
+function botoesConta(conta) {
+  const x = { conta };
+  return '<div class="acoes-ic"><button type="button" class="ic-btn" data-conta-ed="' + esc(x.conta.id) + '" title="Editar" aria-label="Editar ' + esc(x.conta.nome) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>' +
+      '<button type="button" class="ic-btn del" data-conta-del="' + esc(x.conta.id) + '" title="Excluir" aria-label="Excluir ' + esc(x.conta.nome) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button></div>';
+}
 function renderContas() {
   const lista = mesesAgenda(), h = hoje().slice(0, 7);
   if (!lista.includes(S.mesContas)) {
@@ -485,9 +490,10 @@ function renderContas() {
   $('t-contas').tBodies[0].innerHTML = T.itens.length ? T.itens.map((x) => {
     const [s, cls] = situacao(x);
     return '<tr class="' + (x.pago ? 'pago' : '') + '"><td><input type="checkbox" class="check" data-pagar="' + esc(x.conta.id) + '"' + (x.pago ? ' checked' : '') + ' aria-label="Marcar ' + esc(x.conta.nome) + ' como paga"></td>' +
-      '<td>' + esc(F.dm(x.venc)) + '</td><td class="nome">' + esc(x.conta.nome) + '</td><td>' + esc(x.parcela) + '</td>' +
-      '<td class="r">' + (x.conta.valor ? esc(F.brl(x.conta.valor)) : 'a definir') + '</td><td><span class="chip ' + cls + '">' + esc(s) + '</span></td></tr>';
-  }).join('') : '<tr><td colspan="6" class="vazio">Nenhuma conta neste mês.</td></tr>';
+      '<td>' + esc(F.dm(x.venc)) + '</td><td class="nome">' + esc(x.conta.nome) + '<span class="so-edicao acoes-movel">' + botoesConta(x.conta) + '</span></td><td>' + esc(x.parcela) + '</td>' +
+      '<td class="r">' + (x.conta.valor ? esc(F.brl(x.conta.valor)) : 'a definir') + '</td><td><span class="chip ' + cls + '">' + esc(s) + '</span></td>' +
+      '<td class="so-edicao acoes-col">' + botoesConta(x.conta) + '</td></tr>';
+  }).join('') : '<tr><td colspan="7" class="vazio">Nenhuma conta neste mês.</td></tr>';
 
   // cadastro
   const cs = S.dados.contas.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -506,7 +512,26 @@ function preencherConta() {
   $('conta-inicio').value = c ? c.inicio : hoje().slice(0, 7);
   $('conta-categoria').value = c ? c.categoria : '';
   $('conta-excluir').hidden = !c;
+  $('conta-cancelar').hidden = !c;
+  $('conta-titulo').textContent = c ? 'Editar conta: ' + c.nome : 'Cadastrar ou editar uma conta';
+  $('conta-salvar').textContent = c ? 'Salvar alterações' : 'Salvar conta';
 }
+function editarConta(id) {
+  S.contaSel = id; $('conta-sel').value = id; preencherConta();
+  $('form-conta').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => $('conta-nome').focus({ preventScroll: true }), 350);
+}
+function excluirConta(id) {
+  const c = S.dados.contas.find((x) => x.id === id); if (!c) return;
+  const parc = Number(c.parcelas) > 0 ? ' (todas as ' + c.parcelas + ' parcelas)' : '';
+  if (!confirm('Excluir a conta "' + c.nome + '"' + parc + '?\n\nEla sai de todos os meses de Contas a pagar. Os pagamentos que já foram marcados continuam guardados na planilha.')) return;
+  acao('contaExcluir', { id: c.id }, 'Conta excluída.').then(() => { if (S.contaSel === c.id) { S.contaSel = ''; preencherConta(); } }).catch(() => {});
+}
+$('t-contas').addEventListener('click', (e) => {
+  const ed = e.target.closest('[data-conta-ed]'), del = e.target.closest('[data-conta-del]');
+  if (ed) editarConta(ed.dataset.contaEd); else if (del) excluirConta(del.dataset.contaDel);
+});
+$('conta-cancelar').addEventListener('click', () => { S.contaSel = ''; $('conta-sel').value = ''; preencherConta(); });
 $('mes-contas').addEventListener('change', (e) => { S.mesContas = e.target.value; renderContas(); });
 $('conta-sel').addEventListener('change', (e) => { S.contaSel = e.target.value; preencherConta(); });
 $('t-contas').addEventListener('change', (e) => {
@@ -521,11 +546,7 @@ $('form-conta').addEventListener('submit', (e) => {
   acao('contaSalvar', { item: { id: S.contaSel, nome: $('conta-nome').value, valor, dia: $('conta-dia').value, parcelas: $('conta-parcelas').value, inicio: $('conta-inicio').value, categoria: $('conta-categoria').value } })
     .then(() => { if (!S.contaSel) preencherConta(); }).catch(() => {});
 });
-$('conta-excluir').addEventListener('click', () => {
-  const c = S.dados.contas.find((x) => x.id === S.contaSel); if (!c) return;
-  if (!confirm('Remover a conta "' + c.nome + '"? Os pagamentos já marcados continuam na planilha.')) return;
-  acao('contaExcluir', { id: c.id }).then(() => { S.contaSel = ''; preencherConta(); }).catch(() => {});
-});
+$('conta-excluir').addEventListener('click', () => excluirConta(S.contaSel));
 // ---------------------------------------------------------------- contas a receber
 const REC = { filtro: 'abertos', edit: '' };
 function renderReceber() {

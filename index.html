@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="estilo.css?v=12">
-  <script src="config.js?v=12"></script>
+  <link rel="stylesheet" href="estilo.css?v=13">
+  <script src="config.js?v=13"></script>
 </head>
 <body>
   <!-- ================= ENTRADA ================= -->
@@ -108,11 +108,11 @@
         <div class="card">
           <div class="barra"><h2>Contas do mês</h2><select id="mes-contas" aria-label="Mês"></select></div>
           <div class="resumo" id="contas-resumo"></div>
-          <p class="dica">Marque a caixa quando pagar.</p>
-          <div class="tabela-wrap"><table class="tabela" id="t-contas"><thead><tr><th>Pago</th><th>Vence</th><th>Conta</th><th>Parcela</th><th class="r">Valor</th><th>Situação</th></tr></thead><tbody></tbody></table></div>
+          <p class="dica">Marque a caixa quando pagar. Use o lápis para editar uma conta e a lixeira para excluir.</p>
+          <div class="tabela-wrap"><table class="tabela" id="t-contas"><thead><tr><th>Pago</th><th>Vence</th><th>Conta</th><th>Parcela</th><th class="r">Valor</th><th>Situação</th><th class="so-edicao acoes-col"><span class="sr">Ações</span></th></tr></thead><tbody></tbody></table></div>
         </div>
         <div class="card so-edicao">
-          <h2>Cadastrar ou editar uma conta</h2>
+          <h2 id="conta-titulo">Cadastrar ou editar uma conta</h2>
           <p class="dica">Escolha uma conta para mudar o valor ou o dia, ou "Nova conta". Em parcelas, use 0 para conta fixa.</p>
           <form id="form-conta" class="form">
             <label class="campo">Conta<select id="conta-sel"></select></label>
@@ -123,8 +123,9 @@
             <label class="campo">Primeiro mês<input id="conta-inicio" type="month"></label>
             <label class="campo">Categoria<select id="conta-categoria"></select></label>
             <div class="acoes">
-              <button class="btn primario" type="submit">Salvar conta</button>
-              <button class="btn perigo" type="button" id="conta-excluir" hidden>Remover conta</button>
+              <button class="btn primario" type="submit" id="conta-salvar">Salvar conta</button>
+              <button class="btn" type="button" id="conta-cancelar" hidden>Cancelar edição</button>
+              <button class="btn perigo" type="button" id="conta-excluir" hidden>Excluir conta</button>
             </div>
           </form>
         </div>
@@ -410,7 +411,7 @@
     </div>
   </div>
 
-  <script src="importar.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="importar.js?v=13"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
