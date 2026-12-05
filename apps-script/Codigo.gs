@@ -16,7 +16,7 @@
  *   Assim o link do App da Web continua o mesmo.
  */
 
-const VERSAO = '2026-12-04 Gestão Financeira 1.5 — planilha modelo para outras pessoas';
+const VERSAO = '2026-12-05 Gestão Financeira 1.6 — emojis nas categorias';
 const SITE = 'https://auxiliaradministrativopier-cmd.github.io/finance-ia/';
 const TZ = 'America/Sao_Paulo';
 
@@ -36,7 +36,7 @@ const ABAS = {
   pag: { nome: 'Pagamentos', cols: [['id', 'ID'], ['mes', 'Mês'], ['conta', 'Conta'], ['valor', 'Valor pago'], ['pagoEm', 'Pago em']], num: ['valor'] },
   div: { nome: 'Dividas', cols: [['id', 'ID'], ['credor', 'Credor'], ['cobranca', 'Empresa de cobrança'], ['situacao', 'Situação'], ['valorOriginal', 'Valor original'], ['valorDesconto', 'Valor com desconto'], ['descontoPct', 'Desconto (%)'], ['pagamento', 'Forma de pagamento'], ['status', 'Status']], num: ['valorOriginal', 'valorDesconto', 'descontoPct'] },
   rec: { nome: 'Receitas previstas', cols: [['id', 'ID'], ['mes', 'Mês'], ['descricao', 'Descrição'], ['valor', 'Valor']], num: ['valor'] },
-  cat: { nome: 'Categorias', cols: [['id', 'ID'], ['nome', 'Nome'], ['tipo', 'Tipo'], ['grupo', 'Grupo'], ['ativa', 'Ativa'], ['ordem', 'Ordem']], num: ['ordem'] },
+  cat: { nome: 'Categorias', cols: [['id', 'ID'], ['nome', 'Nome'], ['tipo', 'Tipo'], ['grupo', 'Grupo'], ['ativa', 'Ativa'], ['ordem', 'Ordem'], ['emoji', 'Emoji']], num: ['ordem'] },
   receber: { nome: 'A receber', cols: [['id', 'ID'], ['vencimento', 'Vencimento'], ['mes', 'Mês'], ['cliente', 'Cliente / origem'], ['descricao', 'Descrição'], ['categoria', 'Categoria'], ['valor', 'Valor'], ['status', 'Status'], ['recebidoEm', 'Recebido em']], num: ['valor'] },
   prov: { nome: 'Provisionamentos', cols: [['id', 'ID'], ['mes', 'Mês'], ['tipo', 'Tipo'], ['categoria', 'Categoria'], ['valor', 'Valor']], num: ['valor'] },
   cfg: { nome: 'Config', cols: [['chave', 'Chave'], ['valor', 'Valor']], num: [] },
@@ -235,19 +235,21 @@ function semRow(o) { const c = Object.assign({}, o); delete c._row; return c; }
 // Grupo (só despesas): usado nos gastos e na DRE.
 const GRUPOS_DESPESA = ['Essenciais', 'Estilo de vida', 'Repasses a prestadores', 'Família e empréstimos', 'Juros e tarifas', 'Não identificadas'];
 const CATEGORIAS_PADRAO = [
-  ['Receita', 'Salário', ''], ['Receita', 'Clientes e serviços', ''], ['Receita', 'Arca da Vila', ''], ['Receita', 'Família (Katia)', ''], ['Receita', 'Outras entradas', ''],
-  ['Despesa', 'Mercado', 'Essenciais'], ['Despesa', 'Saúde', 'Essenciais'], ['Despesa', 'Transporte', 'Essenciais'], ['Despesa', 'Pets', 'Essenciais'],
-  ['Despesa', 'Compras e casa', 'Essenciais'], ['Despesa', 'Patricia (mensal)', 'Essenciais'],
-  ['Despesa', 'Bares, lanches e lazer', 'Estilo de vida'], ['Despesa', 'Cuidados pessoais e academia', 'Estilo de vida'], ['Despesa', 'Assinaturas e ferramentas', 'Estilo de vida'],
-  ['Despesa', 'Prestadores de serviço', 'Repasses a prestadores'], ['Despesa', 'Família (Katia)', 'Família e empréstimos'], ['Despesa', 'Empréstimos', 'Família e empréstimos'],
-  ['Despesa', 'Juros e tarifas', 'Juros e tarifas'], ['Despesa', 'Ajuste de saldo', 'Não identificadas'], ['Despesa', 'Outros', 'Não identificadas'],
-  ['Reserva', 'Reserva / investimento', ''], ['Fora', 'Transferência entre contas', ''], ['Fora', 'Adiantamento devolvido', '']
+  ['Receita', 'Salário', '', '💼'], ['Receita', 'Clientes e serviços', '', '🤝'], ['Receita', 'Arca da Vila', '', '⭐'], ['Receita', 'Família (Katia)', '', '👨‍👩‍👧'], ['Receita', 'Outras entradas', '', '💰'],
+  ['Despesa', 'Mercado', 'Essenciais', '🛒'], ['Despesa', 'Saúde', 'Essenciais', '🩺'], ['Despesa', 'Transporte', 'Essenciais', '🚌'], ['Despesa', 'Pets', 'Essenciais', '🐾'],
+  ['Despesa', 'Compras e casa', 'Essenciais', '🏠'], ['Despesa', 'Patricia (mensal)', 'Essenciais', '🗓️'],
+  ['Despesa', 'Bares, lanches e lazer', 'Estilo de vida', '🍔'], ['Despesa', 'Cuidados pessoais e academia', 'Estilo de vida', '💪'], ['Despesa', 'Assinaturas e ferramentas', 'Estilo de vida', '📱'],
+  ['Despesa', 'Prestadores de serviço', 'Repasses a prestadores', '🛠️'], ['Despesa', 'Família (Katia)', 'Família e empréstimos', '👨‍👩‍👧'], ['Despesa', 'Empréstimos', 'Família e empréstimos', '🏦'],
+  ['Despesa', 'Juros e tarifas', 'Juros e tarifas', '💸'], ['Despesa', 'Ajuste de saldo', 'Não identificadas', '⚖️'], ['Despesa', 'Outros', 'Não identificadas', '📦'],
+  ['Reserva', 'Reserva / investimento', '', '🐷'], ['Fora', 'Transferência entre contas', '', '🔁'], ['Fora', 'Adiantamento devolvido', '', '↩️']
 ];
+// emoji: até 16 caracteres sem espaço; "nenhum" quer dizer que a pessoa escolheu não usar emoji
+function limparEmoji(v) { return texto(v, 16).replace(/\s/g, ''); }
 function categorias() {
   let L = linhas('cat');
   if (!L.length) {
     const A = aba('cat');
-    const matriz = CATEGORIAS_PADRAO.map((c, i) => { const l = new Array(A.largura).fill(''); const o = { id: 'K' + ('0' + (i + 1)).slice(-2), nome: c[1], tipo: c[0], grupo: c[2], ativa: 'Sim', ordem: i + 1 };
+    const matriz = CATEGORIAS_PADRAO.map((c, i) => { const l = new Array(A.largura).fill(''); const o = { id: 'K' + ('0' + (i + 1)).slice(-2), nome: c[1], tipo: c[0], grupo: c[2], ativa: 'Sim', ordem: i + 1, emoji: c[3] || '' };
       A.t.cols.forEach(k => { l[A.idx[k[0]]] = o[k[0]]; }); return l; });
     A.sh.getRange(2, 1, matriz.length, A.largura).setValues(matriz);
     L = linhas('cat');
@@ -273,7 +275,9 @@ function categoriaSalvar(v) {
     if (!c) throw falha('Categoria não encontrada.');
     const grupo = c.tipo === 'Despesa' ? (GRUPOS_DESPESA.indexOf(v.grupo) >= 0 ? v.grupo : c.grupo || 'Não identificadas') : '';
     if (nome !== c.nome && cats.some(x => x.id !== c.id && x.tipo === c.tipo && x.nome === nome)) throw falha('Já existe uma categoria de ' + c.tipo.toLowerCase() + ' com esse nome.');
-    gravar('cat', { nome, grupo, ativa }, c._row);
+    const mud = { nome, grupo, ativa };
+    if (v.emoji !== undefined) mud.emoji = limparEmoji(v.emoji);
+    gravar('cat', mud, c._row);
     let n = 0;
     if (nome !== c.nome) n = renomearCategoria(c, nome);
     return 'Categoria salva.' + (n ? ' O nome novo foi aplicado em ' + n + ' registro(s).' : '');
@@ -281,7 +285,7 @@ function categoriaSalvar(v) {
   const tipo = ['Receita', 'Despesa', 'Reserva', 'Fora'].indexOf(v.tipo) >= 0 ? v.tipo : 'Despesa';
   if (cats.some(x => x.tipo === tipo && x.nome === nome)) throw falha('Essa categoria já existe.');
   const grupo = tipo === 'Despesa' ? (GRUPOS_DESPESA.indexOf(v.grupo) >= 0 ? v.grupo : 'Não identificadas') : '';
-  gravar('cat', { id: novoId('K'), nome, tipo, grupo, ativa, ordem: cats.reduce((m, x) => Math.max(m, x.ordem || 0), 0) + 1 });
+  gravar('cat', { id: novoId('K'), nome, tipo, grupo, ativa, ordem: cats.reduce((m, x) => Math.max(m, x.ordem || 0), 0) + 1, emoji: limparEmoji(v.emoji) });
   return 'Categoria incluída.';
 }
 // troca o nome antigo pelo novo em todas as abas, respeitando o tipo (a mesma palavra pode ser receita e despesa)
@@ -600,6 +604,10 @@ function instalarGatilho(hora) {
 function autorizar() {
   Object.keys(ABAS).forEach(k => aba(k));
   categorias();
+  // planilhas que já tinham categorias: preenche o emoji das categorias padrão que ainda estão sem
+  const padrao = {};
+  CATEGORIAS_PADRAO.forEach(p => { padrao[p[0] + '|' + p[1]] = p[3]; });
+  categorias().forEach(k => { if (!k.emoji && padrao[k.tipo + '|' + k.nome]) gravar('cat', { emoji: padrao[k.tipo + '|' + k.nome] }, k._row); });
   const cfg = lerConfig();
   Object.keys(CONFIG_PADRAO).forEach(k => { if (!linhas('cfg').some(l => l.chave === k)) gravarConfig(k, CONFIG_PADRAO[k]); });
   segredoSenhas();

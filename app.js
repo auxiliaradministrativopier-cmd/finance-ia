@@ -23,6 +23,42 @@ const GRUPOS_DESPESA = ['Essenciais', 'Estilo de vida', 'Repasses a prestadores'
 const TIPOS_CAT = { Receita: 'Receita', Despesa: 'Despesa', Reserva: 'Guardar (reserva)', Fora: 'Fora do resultado' };
 const listaCats = () => ((S.dados && S.dados.categorias && S.dados.categorias.length) ? S.dados.categorias : CATS_PADRAO).slice().sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
 const nomesCats = (tipo, todas) => listaCats().filter((c) => c.tipo === tipo && (todas || c.ativa !== 'Não')).map((c) => c.nome);
+// ---------------------------------------------------------------- emojis das categorias
+// O emoji vem da planilha (coluna Emoji da aba Categorias). Sem emoji salvo, usa o padrão pelo nome ou pelo tipo.
+const EMOJI_NOME = {
+  'Salário': '💼', 'Clientes e serviços': '🤝', 'Arca da Vila': '⭐', 'Família (Katia)': '👨‍👩‍👧', 'Outras entradas': '💰',
+  'Mercado': '🛒', 'Saúde': '🩺', 'Transporte': '🚌', 'Pets': '🐾', 'Compras e casa': '🏠', 'Patricia (mensal)': '🗓️',
+  'Bares, lanches e lazer': '🍔', 'Cuidados pessoais e academia': '💪', 'Assinaturas e ferramentas': '📱', 'Prestadores de serviço': '🛠️',
+  'Empréstimos': '🏦', 'Juros e tarifas': '💸', 'Ajuste de saldo': '⚖️', 'Outros': '📦', 'Reserva / investimento': '🐷',
+  'Transferência entre contas': '🔁', 'Adiantamento devolvido': '↩️',
+};
+const EMOJI_REGRAS = [
+  [/aluguel|moradia|condom/i, '🏢'], [/luz|energia|el[eé]tric/i, '⚡'], [/[aá]gua|saneamento/i, '💧'], [/\bg[aá]s\b/i, '🔥'],
+  [/internet|telefone|celular/i, '📶'], [/educa|escola|faculdade|curso|livro/i, '📚'], [/viage|f[eé]rias|hotel|passage/i, '✈️'],
+  [/roupa|vestu|cal[cç]ado/i, '👕'], [/presente|anivers/i, '🎁'], [/carro|ve[ií]culo|combust|gasolina|ipva/i, '🚗'],
+  [/imposto|irpf|iptu|tributo/i, '🧾'], [/cart[aã]o/i, '💳'], [/invest|aplica|poupan|reserva/i, '📈'], [/doa[cç]|igreja|d[ií]zimo/i, '🙏'],
+  [/filh|crian|beb[eê]/i, '🧸'], [/m[eé]dic|farm[aá]c|rem[eé]dio|psic|terap|dentist/i, '💊'], [/restaurante|lanche|ifood|delivery|comida/i, '🍽️'],
+  [/lazer|cinema|show|festa/i, '🎉'], [/academia|esporte|gin[aá]stica/i, '🏋️'], [/beleza|cabelo|sal[aã]o|est[eé]tica/i, '💇'],
+  [/assinatura|streaming|software/i, '📺'], [/sal[aá]rio|pr[oó]-labore/i, '💼'], [/cliente|servi[cç]o|freela/i, '🤝'], [/empr[eé]stimo|financiamento|d[ií]vida/i, '🏦'],
+];
+const EMOJI_TIPO = { Receita: '💵', Despesa: '🏷️', Reserva: '🐷', Fora: '🔁' };
+const EMOJIS_SUGERIDOS = ['💼', '🤝', '💵', '💰', '⭐', '🛒', '🍔', '🍽️', '☕', '🏠', '🏢', '⚡', '💧', '📶', '🚌', '🚗', '⛽', '✈️', '🩺', '💊', '🐾', '👨‍👩‍👧', '🧸', '💪', '💇', '👕', '🎁', '🎉', '📚', '📱', '📺', '🛠️', '🏦', '💳', '💸', '🧾', '🐷', '📈', '🔁', '📦', '🙏', '⚖️'];
+function emojiPadrao(nome, tipo) {
+  if (EMOJI_NOME[nome]) return EMOJI_NOME[nome];
+  for (const [re, e] of EMOJI_REGRAS) if (re.test(nome)) return e;
+  return EMOJI_TIPO[tipo] || '🏷️';
+}
+function emojiCat(nome, tipo) {
+  const L = listaCats();
+  const c = (tipo && L.find((x) => x.tipo === tipo && x.nome === nome)) || L.find((x) => x.nome === nome);
+  if (c && c.emoji === 'nenhum') return '';
+  if (c && c.emoji) return c.emoji;
+  return emojiPadrao(nome, tipo || (c && c.tipo));
+}
+const rotCat = (nome, tipo) => { if (!nome) return ''; const e = emojiCat(nome, tipo); return (e ? e + ' ' : '') + nome; };
+const opcCat = (nome, tipo, sel) => '<option value="' + esc(nome) + '"' + (sel ? ' selected' : '') + '>' + esc(rotCat(nome, tipo)) + '</option>';
+const TIPO_DO_GRUPO = { Receita: 'Receita', Despesa: 'Despesa', Reserva: 'Reserva', 'Fora do resultado': 'Fora' };
+
 const CATEGORIAS = {
   get despesa() { return nomesCats('Despesa'); },
   get receita() { return nomesCats('Receita'); },
@@ -398,7 +434,7 @@ function desenharGraficos() {
   if (vis('g-mensal')) grafMensal($('g-mensal'), C.mensal);
   if (vis('g-fluxo')) grafFluxo($('g-fluxo'), C.mensal);
   if (vis('g-grupos')) barrasH($('g-grupos'), C.grupos, 'var(--c2)');
-  if (vis('g-categorias')) barrasH($('g-categorias'), C.categorias, 'var(--c2)');
+  if (vis('g-categorias')) barrasH($('g-categorias'), C.categorias.map((r) => Object.assign({}, r, { rotulo: rotCat(r.categoria, 'Despesa') })), 'var(--c2)');
 }
 let tRes; window.addEventListener('resize', () => { clearTimeout(tRes); tRes = setTimeout(desenharGraficos, 150); });
 
@@ -458,7 +494,7 @@ function renderContas() {
   $('conta-sel').innerHTML = '<option value="">Nova conta</option>' + cs.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.nome + ' · dia ' + c.dia + (c.ativa === 'Não' ? ' (inativa)' : '')) + '</option>').join('');
   if (!cs.some((c) => c.id === S.contaSel)) S.contaSel = '';
   $('conta-sel').value = S.contaSel;
-  $('conta-categoria').innerHTML = '<option value=""></option>' + CATEGORIAS.despesa.concat(nomesCats('Reserva')).map((c) => '<option>' + esc(c) + '</option>').join('');
+  $('conta-categoria').innerHTML = '<option value=""></option>' + CATEGORIAS.despesa.map((c) => opcCat(c, 'Despesa')).join('') + nomesCats('Reserva').map((c) => opcCat(c, 'Reserva')).join('');
   preencherConta();
 }
 function preencherConta() {
@@ -518,7 +554,7 @@ function renderReceber() {
       '</td><td><select data-receber-status="' + esc(x.id) + '" aria-label="Status">' + ['A receber', 'Recebido', 'Cancelado'].map((st) => '<option' + (st === x.status ? ' selected' : '') + '>' + st + '</option>').join('') + '</select></td><td><span class="chip ' + cls + '">' + esc(sit) + '</span></td></tr>';
   }).join('') : '<tr><td colspan="6" class="vazio">Nada aqui.</td></tr>';
   $('lista-clientes').innerHTML = Array.from(new Set(L.map((x) => x.cliente))).sort().map((c) => '<option value="' + esc(c) + '">').join('');
-  { const atual = $('rec-cat').value; $('rec-cat').innerHTML = CATEGORIAS.receita.map((c) => '<option>' + esc(c) + '</option>').join(''); $('rec-cat').value = atual && CATEGORIAS.receita.includes(atual) ? atual : (CATEGORIAS.receita.includes('Clientes e serviços') ? 'Clientes e serviços' : CATEGORIAS.receita[0] || ''); }
+  { const atual = $('rec-cat').value; $('rec-cat').innerHTML = CATEGORIAS.receita.map((c) => opcCat(c, 'Receita')).join(''); $('rec-cat').value = atual && CATEGORIAS.receita.includes(atual) ? atual : (CATEGORIAS.receita.includes('Clientes e serviços') ? 'Clientes e serviços' : CATEGORIAS.receita[0] || ''); }
   if (!REC.edit && !$('rec-venc').value) $('rec-venc').value = h;
 }
 function editarReceber(id) {
@@ -559,11 +595,11 @@ function renderGastos() {
   const t = $('t-calor');
   t.tHead.innerHTML = '<tr><th class="fixa">Categoria</th>' + C.meses.map((m) => '<th class="r">' + esc(F.mes(m)) + '</th>').join('') + '<th class="r">Total</th></tr>';
   let max = 1; C.catMes.forEach((r) => C.meses.forEach((m) => { if (r[m] > max) max = r[m]; }));
-  t.tBodies[0].innerHTML = C.catMes.length ? C.catMes.map((r) => '<tr><td class="fixa">' + esc(r.categoria) + '</td>' + C.meses.map((m) => {
+  t.tBodies[0].innerHTML = C.catMes.length ? C.catMes.map((r) => '<tr><td class="fixa">' + esc(rotCat(r.categoria, 'Despesa')) + '</td>' + C.meses.map((m) => {
     const v = r[m]; const bg = v > 0 ? ' style="background:color-mix(in srgb, var(--c2) ' + Math.round(8 + (v / max) * 60) + '%, transparent)"' : '';
     return '<td class="h"' + bg + '>' + (v ? esc(F.num2(v)) : '–') + '</td>';
   }).join('') + '<td class="r">' + esc(F.brl(r.total)) + '</td></tr>').join('') : '<tr><td class="vazio" colspan="99">Sem despesas no período.</td></tr>';
-  $('t-maiores').tBodies[0].innerHTML = C.maiores.length ? C.maiores.map((l) => '<tr><td>' + esc(F.data(l.data)) + '</td><td>' + esc(l.descricao) + '</td><td><span class="chip">' + esc(l.categoria) + '</span></td><td class="r">' + esc(F.brl(-l.valor)) + '</td></tr>').join('')
+  $('t-maiores').tBodies[0].innerHTML = C.maiores.length ? C.maiores.map((l) => '<tr><td>' + esc(F.data(l.data)) + '</td><td>' + esc(l.descricao) + '</td><td><span class="chip">' + esc(rotCat(l.categoria, 'Despesa')) + '</span></td><td class="r">' + esc(F.brl(-l.valor)) + '</td></tr>').join('')
     : '<tr><td class="vazio" colspan="4">Sem despesas no período.</td></tr>';
 }
 
@@ -571,7 +607,7 @@ function renderGastos() {
 function renderDre() {
   const t = $('t-dre'), cols = C.meses.concat(['total']);
   t.tHead.innerHTML = '<tr><th class="fixa">Linha</th>' + C.meses.map((m) => '<th class="r">' + esc(F.mes(m)) + '</th>').join('') + '<th class="r">Total</th></tr>';
-  t.tBodies[0].innerHTML = C.dre.filter((r) => r.nivel !== 'item' || cols.some((m) => r[m])).map((r) => '<tr class="' + r.nivel + '"><td class="fixa">' + esc(r.linha) + '</td>' + cols.map((m) => {
+  t.tBodies[0].innerHTML = C.dre.filter((r) => r.nivel !== 'item' || cols.some((m) => r[m])).map((r) => '<tr class="' + r.nivel + '"><td class="fixa">' + esc(r.nivel === 'item' ? rotCat(r.linha) : r.linha) + '</td>' + cols.map((m) => {
     const v = r[m];
     if (r.nivel === 'pct') return '<td class="r">' + esc(F.pct(v)) + '%</td>';
     return '<td class="r' + (r.nivel === 'total' ? (v >= 0 ? ' pos' : ' neg') : '') + '">' + esc(F.brl(v)) + '</td>';
@@ -614,12 +650,12 @@ function categoriasDoTipo(tipo) {
 }
 function preencherCatsLanc(sel) {
   const tipo = $('lanc-tipo').value, cats = Array.from(new Set(categoriasDoTipo(tipo)));
-  $('lanc-cat').innerHTML = '<option value=""></option>' + cats.map((c) => '<option>' + esc(c) + '</option>').join('');
+  $('lanc-cat').innerHTML = '<option value=""></option>' + cats.map((c) => opcCat(c, tipo === 'Entrada' ? 'Receita' : 'Despesa')).join('');
   if (sel) $('lanc-cat').value = sel;
 }
 function renderLancamentos() {
   const cats = Array.from(new Set(S.dados.lancamentos.map((l) => l.categoria))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  $('filtro-cat').innerHTML = '<option value="">Todas as categorias</option><option value="__e">Só entradas</option><option value="__s">Só saídas</option>' + cats.map((c) => '<option>' + esc(c) + '</option>').join('');
+  $('filtro-cat').innerHTML = '<option value="">Todas as categorias</option><option value="__e">Só entradas</option><option value="__s">Só saídas</option>' + cats.map((c) => opcCat(c)).join('');
   $('filtro-cat').value = S.filtroCat;
   const per = new Set(C.meses), b = S.busca.toLowerCase();
   const lista = S.dados.lancamentos.filter((l) => per.has((l.data || '').slice(0, 7)))
@@ -628,7 +664,7 @@ function renderLancamentos() {
     .sort((x, y) => (x.data === y.data ? 0 : x.data < y.data ? 1 : -1));
   $('lanc-contagem').textContent = lista.length + ' lançamentos';
   const mostrar = lista.slice(0, 500);
-  $('t-lanc').tBodies[0].innerHTML = mostrar.length ? mostrar.map((l) => '<tr data-lanc="' + esc(l.id) + '"><td>' + esc(F.data(l.data)) + '</td><td>' + esc(l.descricao) + '</td><td><span class="chip">' + esc(l.categoria) +
+  $('t-lanc').tBodies[0].innerHTML = mostrar.length ? mostrar.map((l) => '<tr data-lanc="' + esc(l.id) + '"><td>' + esc(F.data(l.data)) + '</td><td>' + esc(l.descricao) + '</td><td><span class="chip">' + esc(rotCat(l.categoria, TIPO_DO_GRUPO[l.grupo])) +
     '</span></td><td class="r ' + (l.valor > 0 ? 'pos' : '') + '">' + esc(F.sinal(l.valor)) + '</td></tr>').join('') + (lista.length > 500 ? '<tr><td colspan="4" class="vazio">Mostrando 500 de ' + lista.length + '. Use a busca ou o período.</td></tr>' : '')
     : '<tr><td colspan="4" class="vazio">Nenhum lançamento.</td></tr>';
   if (!S.editLanc) { if (!$('lanc-data').value) $('lanc-data').value = hoje(); preencherCatsLanc($('lanc-cat').value); }
@@ -776,10 +812,10 @@ function renderImportar() {
     '<div><div class="rotulo">Período</div><div class="valor">' + esc(F.data(datas[0]) + ' a ' + F.data(datas[datas.length - 1])) + '</div></div>' +
     '<div><div class="rotulo">Já cadastrados</div><div class="valor atencao">' + dups + '</div></div>' +
     '<div><div class="rotulo">Vão entrar · saindo</div><div class="valor"><span class="pos">' + esc(F.brl(ent)) + '</span> · ' + esc(F.brl(sai)) + '</div></div>';
-  const opcoes = todasCategorias().map((c) => '<option>' + esc(c) + '</option>').join('');
+  const todas = todasCategorias();
   $('t-importar').tBodies[0].innerHTML = IMP.itens.map((x) => '<tr class="' + (x.duplicado ? 'duplicado' : '') + '"><td><input type="checkbox" class="check" data-imp="' + x.n + '"' + (x.incluir ? ' checked' : '') + ' aria-label="Importar"></td>' +
     '<td>' + esc(F.data(x.data)) + '</td><td>' + esc(x.descricao) + '</td><td class="r ' + (x.valor > 0 ? 'pos' : '') + '">' + esc(F.sinal(x.valor)) + '</td>' +
-    '<td><select data-imp-cat="' + x.n + '" aria-label="Categoria">' + opcoes.replace('<option>' + esc(x.categoria) + '</option>', '<option selected>' + esc(x.categoria) + '</option>') + '</select></td>' +
+    '<td><select data-imp-cat="' + x.n + '" aria-label="Categoria">' + todas.map((c) => opcCat(c, x.valor > 0 ? 'Receita' : 'Despesa', c === x.categoria)).join('') + '</select></td>' +
     '<td>' + (x.duplicado ? '<span class="chip atencao">Já cadastrado</span>' : '') + '</td></tr>').join('');
   $('importar-confirmar').textContent = 'Importar ' + sel.length + ' lançamento' + (sel.length === 1 ? '' : 's');
   $('importar-confirmar').disabled = !sel.length;
@@ -836,7 +872,7 @@ function preencherEditor() {
     sel.value = v && v.slice(0, 4) === PROV.ano ? v : meses[i ? 11 : 0];
   });
   const tipo = $('ed-tipo').value, atual = $('ed-cat').value, cats = linhasProv(tipo);
-  $('ed-cat').innerHTML = cats.map((c) => '<option>' + esc(c) + '</option>').join('');
+  $('ed-cat').innerHTML = cats.map((c) => opcCat(c, tipo)).join('');
   if (cats.includes(atual)) $('ed-cat').value = atual;
 }
 function aplicarEditor(modo) {
@@ -889,11 +925,28 @@ function abrirModalCat(tipo, nome) {
   $('mc-grupo').value = c && c.grupo ? c.grupo : 'Essenciais';
   $('mc-grupo-campo').hidden = $('mc-tipo').value !== 'Despesa';
   $('mc-excluir').hidden = !c;
+  MC.semEmoji = !!(c && c.emoji === 'nenhum');
+  $('mc-emoji').value = c ? (c.emoji === 'nenhum' ? '' : (c.emoji || emojiPadrao(c.nome, c.tipo))) : '';
+  marcarEmoji();
   const n = c ? (usoCats()[c.tipo + '|' + c.nome] || 0) : 0;
   $('mc-aviso').textContent = c && n ? 'Usada em ' + n + ' lançamento(s). Ao renomear, eles mudam junto.' : '';
   $('mc-aviso').hidden = !(c && n);
   $('modal-cat').hidden = false;
   setTimeout(() => $('mc-nome').focus(), 30);
+}
+function marcarEmoji() {
+  const v = $('mc-emoji').value.trim();
+  $('mc-emoji-grade').querySelectorAll('button').forEach((b) => b.classList.toggle('ativa', b.textContent === v));
+  $('mc-emoji-nenhum').classList.toggle('ativa', MC.semEmoji);
+}
+$('mc-emoji-grade').innerHTML = EMOJIS_SUGERIDOS.map((e) => '<button type="button" aria-label="Usar ' + e + '">' + e + '</button>').join('');
+$('mc-emoji-grade').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('mc-emoji').value = b.textContent; MC.semEmoji = false; marcarEmoji(); });
+$('mc-emoji').addEventListener('input', () => { MC.semEmoji = false; marcarEmoji(); });
+$('mc-emoji-nenhum').addEventListener('click', () => { $('mc-emoji').value = ''; MC.semEmoji = true; marcarEmoji(); });
+// confere se a planilha guardou o emoji (versões do Apps Script antes da 1.6 não têm a coluna Emoji)
+function conferirEmoji(tipo, nome, emoji) {
+  const c = acharCat(tipo, nome);
+  if (emoji && c && (c.emoji || '') !== emoji) toast('Categoria salva, mas o emoji não ficou guardado: atualize o Apps Script da planilha para a versão 1.6.', true);
 }
 const fecharModalCat = () => { $('modal-cat').hidden = true; MC.cat = null; };
 async function excluirCatPorNome(tipo, nome) {
@@ -923,8 +976,9 @@ $('form-modal-cat').addEventListener('submit', (e) => {
   if (!nome) return toast('Informe o nome.', true);
   if (c && c.nome !== nome && PROV.sujo) return toast('Salve o provisionamento antes de renomear uma categoria.', true);
   const tipo = c ? c.tipo : $('mc-tipo').value;
-  acao('categoriaSalvar', { item: { id: c ? c.id : '', nome, tipo, grupo: $('mc-grupo').value, ativa: 'Sim' } })
-    .then(() => { fecharModalCat(); if ($('ed-tipo').value === tipo) { preencherEditor(); $('ed-cat').value = nome; } }).catch(() => {});
+  const emoji = MC.semEmoji ? 'nenhum' : $('mc-emoji').value.trim().replace(/\s/g, '');
+  acao('categoriaSalvar', { item: { id: c ? c.id : '', nome, tipo, grupo: $('mc-grupo').value, ativa: 'Sim', emoji } })
+    .then(() => { conferirEmoji(tipo, nome, emoji); fecharModalCat(); if ($('ed-tipo').value === tipo) { preencherEditor(); $('ed-cat').value = nome; } }).catch(() => {});
 });
 $('t-prov').addEventListener('click', (e) => {
   const ed = e.target.closest('[data-cat-edit]'), del = e.target.closest('[data-cat-del]'), nova = e.target.closest('[data-cat-nova]');
@@ -943,7 +997,7 @@ function usoCats() {
 function renderCategorias() {
   const u = usoCats(), lista = listaCats().filter((c) => !CAT.filtro || c.tipo === CAT.filtro);
   const semPlanilha = !(S.dados.categorias && S.dados.categorias.length);
-  $('t-cats').tBodies[0].innerHTML = lista.map((c) => '<tr data-cat="' + esc(c.id) + '" class="' + (c.ativa === 'Não' ? 'pago' : '') + '"><td class="nome">' + esc(c.nome) + '</td><td>' + esc(TIPOS_CAT[c.tipo] || c.tipo) + '</td><td>' + esc(c.grupo || '—') +
+  $('t-cats').tBodies[0].innerHTML = lista.map((c) => '<tr data-cat="' + esc(c.id) + '" class="' + (c.ativa === 'Não' ? 'pago' : '') + '"><td class="nome">' + esc(rotCat(c.nome, c.tipo)) + '</td><td>' + esc(TIPOS_CAT[c.tipo] || c.tipo) + '</td><td>' + esc(c.grupo || '—') +
     '</td><td>' + (c.ativa === 'Não' ? '<span class="chip">Não</span>' : '<span class="chip ok">Sim</span>') + '</td><td class="r">' + (u[c.tipo + '|' + c.nome] || 0) + '</td></tr>').join('') +
     (semPlanilha ? '<tr><td colspan="5" class="vazio">Atualize o código do Apps Script para a versão 1.3 para poder editar as categorias.</td></tr>' : '');
   $('cat-grupo-campo').hidden = $('cat-tipo').value !== 'Despesa';
@@ -954,7 +1008,8 @@ function editarCat(id) {
   $('cat-titulo').textContent = c ? 'Editar categoria' : 'Nova categoria';
   $('cat-salvar').textContent = c ? 'Salvar alterações' : 'Incluir categoria';
   $('cat-cancelar').hidden = !c; $('cat-excluir').hidden = !c;
-  $('cat-nome').value = c ? c.nome : ''; $('cat-tipo').value = c ? c.tipo : 'Despesa'; $('cat-tipo').disabled = !!c;
+  $('cat-nome').value = c ? c.nome : '';
+  $('cat-emoji').value = c ? (c.emoji === 'nenhum' ? '' : (c.emoji || emojiPadrao(c.nome, c.tipo))) : ''; $('cat-tipo').value = c ? c.tipo : 'Despesa'; $('cat-tipo').disabled = !!c;
   $('cat-grupo').value = c && c.grupo ? c.grupo : 'Essenciais'; $('cat-ativa').value = c ? (c.ativa === 'Não' ? 'Não' : 'Sim') : 'Sim';
   $('cat-grupo-campo').hidden = $('cat-tipo').value !== 'Despesa';
   if (c) $('form-cat').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -973,7 +1028,9 @@ $('form-cat').addEventListener('submit', (e) => {
   if (!nome) return toast('Informe o nome.', true);
   if (PROV.sujo && c && c.nome !== nome) return toast('Salve o provisionamento antes de renomear uma categoria.', true);
   if (c && c.nome !== nome && !confirm('Renomear "' + c.nome + '" para "' + nome + '"? Os lançamentos, contas e provisionamentos com esse nome mudam junto.')) return;
-  acao('categoriaSalvar', { item: { id: CAT.edit, nome, tipo: $('cat-tipo').value, grupo: $('cat-grupo').value, ativa: $('cat-ativa').value } }).then(() => editarCat('')).catch(() => {});
+  const emoji = $('cat-emoji').value.trim().replace(/\s/g, '') || (c ? 'nenhum' : '');
+  const tipo = $('cat-tipo').value;
+  acao('categoriaSalvar', { item: { id: CAT.edit, nome, tipo, grupo: $('cat-grupo').value, ativa: $('cat-ativa').value, emoji } }).then(() => { conferirEmoji(tipo, nome, emoji); editarCat(''); }).catch(() => {});
 });
 function totaisProv() {
   const meses = mesesDoAno(PROV.ano), t = {};
@@ -991,7 +1048,7 @@ function desenharProv() {
       let tot = 0;
       const inativa = !nomesCats(tipo).includes(c);
       const ref = esc(tipo + '|' + c);
-      html += '<tr class="' + (inativa ? 'inativa' : '') + '"><td class="fixa"><div class="nome-linha"><button type="button" class="linha-ed" data-linha="' + ref + '" title="Lançar valores nesta linha">' + esc(c) + (inativa ? ' (inativa)' : '') + '</button>' +
+      html += '<tr class="' + (inativa ? 'inativa' : '') + '"><td class="fixa"><div class="nome-linha"><button type="button" class="linha-ed" data-linha="' + ref + '" title="Lançar valores nesta linha">' + esc(rotCat(c, tipo)) + (inativa ? ' (inativa)' : '') + '</button>' +
         '<button type="button" class="ic" data-cat-edit="' + ref + '" title="Renomear" aria-label="Renomear ' + esc(c) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>' +
         '<button type="button" class="ic del" data-cat-del="' + ref + '" title="Excluir" aria-label="Excluir ' + esc(c) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg></button></div></td>' + meses.map((m) => {
         const v = PROV.valores[pk(tipo, c, m)] || 0; tot += v;
@@ -1197,7 +1254,7 @@ function barrasH(box, rows, cor) {
   box.prepend(svg);
   rows.forEach((r, i) => {
     const g = el('g', { transform: 'translate(0,' + i * rh + ')' }, svg);
-    txt(g, 0, 14, r.categoria, { fill: 'var(--ink)' });
+    txt(g, 0, 14, r.rotulo || r.categoria, { fill: 'var(--ink)' });
     txt(g, W, 14, F.brl(r.total) + ' · ' + F.pct(r.part) + '%', { 'text-anchor': 'end', fill: 'var(--ink-muted)' });
     el('rect', { x: 0, y: 21, width: W, height: 10, rx: 5, fill: 'var(--grid)' }, g);
     const muted = /Ajuste|Outros|Outras|Não identificadas/.test(r.categoria);

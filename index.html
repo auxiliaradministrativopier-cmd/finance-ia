@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="estilo.css?v=11">
-  <script src="config.js?v=11"></script>
+  <link rel="stylesheet" href="estilo.css?v=12">
+  <script src="config.js?v=12"></script>
 </head>
 <body>
   <!-- ================= ENTRADA ================= -->
@@ -250,6 +250,7 @@
           <h3 id="cat-titulo" class="sub">Nova categoria</h3>
           <form id="form-cat" class="form so-edicao">
             <label class="campo">Nome<input id="cat-nome" maxlength="60"></label>
+            <label class="campo">Emoji<input id="cat-emoji" class="emoji-input" maxlength="16" autocomplete="off" placeholder="Ex.: 🛒"></label>
             <label class="campo">Tipo<select id="cat-tipo"><option value="Despesa">Despesa</option><option value="Receita">Receita</option><option value="Reserva">Guardar (reserva)</option><option value="Fora">Fora do resultado</option></select></label>
             <label class="campo" id="cat-grupo-campo">Grupo (para gastos e DRE)<select id="cat-grupo"><option>Essenciais</option><option>Estilo de vida</option><option>Repasses a prestadores</option><option>Família e empréstimos</option><option>Juros e tarifas</option><option>Não identificadas</option></select></label>
             <label class="campo">Ativa<select id="cat-ativa"><option>Sim</option><option>Não</option></select></label>
@@ -392,6 +393,11 @@
       <form class="modal" id="form-modal-cat" role="dialog" aria-modal="true" aria-labelledby="modal-cat-titulo">
         <h2 id="modal-cat-titulo">Nova categoria</h2>
         <label class="campo">Nome<input id="mc-nome" maxlength="60" autocomplete="off"></label>
+        <div class="campo">Emoji
+          <div class="emoji-linha"><input id="mc-emoji" class="emoji-input" maxlength="16" autocomplete="off" aria-label="Emoji da categoria" placeholder="🙂"><button type="button" class="mini" id="mc-emoji-nenhum">Sem emoji</button></div>
+          <div class="emoji-grade" id="mc-emoji-grade" role="group" aria-label="Sugestões de emoji"></div>
+          <small class="dica">Toque num emoji ou digite outro. No Windows, a tecla <b>Windows + .</b> abre todos os emojis; no celular, use o teclado de emojis.</small>
+        </div>
         <label class="campo" id="mc-tipo-campo">Tipo<select id="mc-tipo"><option value="Despesa">Despesa</option><option value="Receita">Receita</option><option value="Reserva">Guardar (reserva)</option><option value="Fora">Fora do resultado</option></select></label>
         <label class="campo" id="mc-grupo-campo">Grupo (para gastos e DRE)<select id="mc-grupo"><option>Essenciais</option><option>Estilo de vida</option><option>Repasses a prestadores</option><option>Família e empréstimos</option><option>Juros e tarifas</option><option>Não identificadas</option></select></label>
         <p class="dica" id="mc-aviso" hidden></p>
@@ -404,7 +410,7 @@
     </div>
   </div>
 
-  <script src="importar.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="importar.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
