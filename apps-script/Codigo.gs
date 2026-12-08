@@ -16,7 +16,7 @@
  *   Assim o link do App da Web continua o mesmo.
  */
 
-const VERSAO = '2026-12-05 Gestão Financeira 1.6 — emojis nas categorias';
+const VERSAO = '2026-12-08 Gestão Financeira 1.7 — zerar dados';
 const SITE = 'https://auxiliaradministrativopier-cmd.github.io/finance-ia/';
 const TZ = 'America/Sao_Paulo';
 
@@ -803,6 +803,8 @@ function onOpen() {
     SpreadsheetApp.getUi().createMenu('Gestão Financeira')
       .addItem('1. Configurar e criar meu login', 'configurar')
       .addItem('2. Como publicar e abrir o app', 'comoPublicar')
+      .addSeparator()
+      .addItem('Zerar dados (começar do zero)', 'zerarDados')
       .addToUi();
   } catch (e) {}
 }
@@ -820,4 +822,42 @@ function comoPublicar() {
     '6. Abra ' + SITE + ' , clique em "Usar minha própria planilha", cole o endereço e entre com o usuário e a senha.\n\n' +
     'Seus dados ficam só nesta planilha, no seu Google Drive.',
     SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+// ---------------------------------------------------------------- zerar dados (começar do zero)
+// Apaga os dados e mantém a estrutura: títulos das colunas, Categorias, Usuarios (login e equipe) e Config (lembretes).
+// Antes, faz uma cópia de segurança da planilha inteira no Drive.
+const ABAS_ZERAR = ['lanc', 'contas', 'pag', 'div', 'receber', 'prov', 'rec'];
+function zerarDados() {
+  const ui = SpreadsheetApp.getUi();
+  const nomes = ABAS_ZERAR.map(k => ABAS[k].nome).join(', ');
+  const r = ui.prompt('Zerar dados',
+    'Vou APAGAR os dados destas abas: ' + nomes + '.\n\n' +
+    'Continuam: Categorias, seu login e a Equipe (Usuarios) e os lembretes (Config).\n' +
+    'Antes, faço uma cópia de segurança da planilha inteira no seu Drive.\n\n' +
+    'Para confirmar, digite ZERAR e clique em OK.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK || r.getResponseText().trim().toUpperCase() !== 'ZERAR') {
+    ui.alert('Nada foi apagado.');
+    return;
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const ss = SpreadsheetApp.getActive();
+    const backup = ss.copy('Backup ' + ss.getName() + ' – ' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'));
+    const resumo = [];
+    ABAS_ZERAR.forEach(k => {
+      const sh = ss.getSheetByName(ABAS[k].nome);
+      if (!sh) return;
+      const n = sh.getLastRow();
+      if (n < 2) { resumo.push(ABAS[k].nome + ': já estava vazia'); return; }
+      if (sh.getMaxRows() <= n) sh.insertRowsAfter(n, 1);   // a planilha não deixa apagar todas as linhas
+      sh.deleteRows(2, n - 1);
+      resumo.push(ABAS[k].nome + ': ' + (n - 1) + ' linha(s) apagada(s)');
+    });
+    SpreadsheetApp.flush();
+    ui.alert('Pronto, dados zerados',
+      resumo.join('\n') + '\n\nCópia de segurança: "' + backup.getName() + '" no seu Drive.\n' + backup.getUrl() +
+      '\n\nNo site, clique em Atualizar (ou recarregue a página).', ui.ButtonSet.OK);
+  } finally { lock.releaseLock(); }
 }

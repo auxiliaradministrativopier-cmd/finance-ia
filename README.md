@@ -48,6 +48,10 @@ No computador, o menu fica à esquerda, separado em Visão geral, Dia a dia, An�
 
 O seletor **Período**, no topo, vale para Painel, Gastos, DRE, Fluxo e Lançamentos.
 
+## Zerar os dados (começar do zero)
+
+Na planilha, menu **Gestão Financeira → Zerar dados**. Pede para digitar ZERAR, faz uma cópia de segurança da planilha inteira no Drive e apaga as linhas de Lançamentos, Contas, Pagamentos, Dívidas, A receber e Provisionamentos. Categorias, login, Equipe e lembretes continuam.
+
 ## Oferecer para outras pessoas
 
 Cada pessoa usa o mesmo site com uma planilha própria, no Google Drive dela. Ninguém vê os dados de ninguém.
