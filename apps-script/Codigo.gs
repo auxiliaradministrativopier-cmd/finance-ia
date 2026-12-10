@@ -16,7 +16,7 @@
  *   Assim o link do App da Web continua o mesmo.
  */
 
-const VERSAO = '2026-12-08 Gestão Financeira 1.7 — zerar dados';
+const VERSAO = '2026-12-10 Gestão Financeira 1.8 — zerar dados pelo site';
 const SITE = 'https://auxiliaradministrativopier-cmd.github.io/finance-ia/';
 const TZ = 'America/Sao_Paulo';
 
@@ -46,7 +46,7 @@ const ABAS = {
 // Perfis da equipe: o administrador faz tudo; "Editar" lança e altera os dados, mas não mexe em equipe nem
 // configurações; "Visualizar" só vê.
 const PERFIS = ['Administrador', 'Editar', 'Visualizar'];
-const SO_ADMIN = ['configSalvar', 'testarLembrete', 'equipeSalvar', 'equipeSenha', 'equipeExcluir'];
+const SO_ADMIN = ['configSalvar', 'testarLembrete', 'equipeSalvar', 'equipeSenha', 'equipeExcluir', 'zerarDados'];
 let EXTRA = {};   // campos a mais na resposta (ex.: senha provisória gerada para alguém da equipe)
 
 const CONFIG_PADRAO = { email_lembrete: '', antecedencia_dias: '3', lembrete_ativo: 'Sim', hora_lembrete: '7', endereco_site: SITE };
@@ -113,6 +113,7 @@ function doPost(e) {
       case 'equipeSalvar': msg = equipeSalvar(conta, req.item || {}); break;
       case 'equipeSenha': msg = equipeSenha(conta, req.usuario); break;
       case 'equipeExcluir': msg = equipeExcluir(conta, req.usuario); break;
+      case 'zerarDados': msg = zerarPeloSite(req); break;
       default: return json({ ok: false, erro: 'Ação desconhecida.' });
     }
     SpreadsheetApp.flush();
@@ -825,39 +826,57 @@ function comoPublicar() {
 }
 
 // ---------------------------------------------------------------- zerar dados (começar do zero)
-// Apaga os dados e mantém a estrutura: títulos das colunas, Categorias, Usuarios (login e equipe) e Config (lembretes).
-// Antes, faz uma cópia de segurança da planilha inteira no Drive.
-const ABAS_ZERAR = ['lanc', 'contas', 'pag', 'div', 'receber', 'prov', 'rec'];
+// Apaga os dados das abas escolhidas e mantém a estrutura: títulos das colunas, Categorias, Usuarios (login e equipe)
+// e Config (lembretes). Antes, faz uma cópia de segurança da planilha inteira no Drive.
+// Grupos que a pessoa pode escolher: o que aparece no site como uma opção pode apagar mais de uma aba.
+const GRUPOS_ZERAR = {
+  lancamentos: ['lanc'],
+  contas: ['contas', 'pag'],
+  receber: ['receber', 'rec'],
+  dividas: ['div'],
+  provisionamentos: ['prov']
+};
+function zerarAbas(grupos) {
+  const chaves = [];
+  grupos.forEach(g => (GRUPOS_ZERAR[g] || []).forEach(k => { if (chaves.indexOf(k) < 0) chaves.push(k); }));
+  if (!chaves.length) throw falha('Escolha pelo menos uma parte para zerar.');
+  const ss = planilha();
+  const backup = ss.copy('Backup ' + ss.getName() + ' – ' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'));
+  const resumo = [];
+  chaves.forEach(k => {
+    const sh = ss.getSheetByName(ABAS[k].nome);
+    if (!sh) return;
+    const n = sh.getLastRow();
+    if (n < 2) { resumo.push(ABAS[k].nome + ': já estava vazia'); return; }
+    if (sh.getMaxRows() <= n) sh.insertRowsAfter(n, 1);   // a planilha não deixa apagar todas as linhas
+    sh.deleteRows(2, n - 1);
+    resumo.push(ABAS[k].nome + ': ' + (n - 1) + ' linha(s) apagada(s)');
+  });
+  SpreadsheetApp.flush();
+  return { resumo, nome: backup.getName(), url: backup.getUrl() };
+}
+function zerarPeloSite(req) {
+  if (String(req.confirmacao || '').trim().toUpperCase() !== 'ZERAR') throw falha('Para confirmar, digite ZERAR.');
+  const grupos = (Array.isArray(req.grupos) ? req.grupos : []).filter(g => GRUPOS_ZERAR[g]);
+  const r = zerarAbas(grupos);
+  EXTRA = { backup: { nome: r.nome, url: r.url }, resumo: r.resumo };
+  return 'Dados zerados. Cópia de segurança salva no seu Drive: ' + r.nome + '.';
+}
+// Pelo menu da planilha: zera tudo, menos Dívidas (essas, só pelo site, marcando a opção).
 function zerarDados() {
   const ui = SpreadsheetApp.getUi();
-  const nomes = ABAS_ZERAR.map(k => ABAS[k].nome).join(', ');
+  const grupos = ['lancamentos', 'contas', 'receber', 'provisionamentos'];
   const r = ui.prompt('Zerar dados',
-    'Vou APAGAR os dados destas abas: ' + nomes + '.\n\n' +
-    'Continuam: Categorias, seu login e a Equipe (Usuarios) e os lembretes (Config).\n' +
-    'Antes, faço uma cópia de segurança da planilha inteira no seu Drive.\n\n' +
+    'Vou APAGAR: Lançamentos, Contas a pagar e pagamentos, A receber e Provisionamentos.\n' +
+    'Continuam: Dívidas, Categorias, seu login e a Equipe e os lembretes.\n' +
+    'Antes, faço uma cópia de segurança da planilha inteira no seu Drive.\n' +
+    '(Para escolher o que apagar, use o site: Configurações → Zerar dados.)\n\n' +
     'Para confirmar, digite ZERAR e clique em OK.', ui.ButtonSet.OK_CANCEL);
-  if (r.getSelectedButton() !== ui.Button.OK || r.getResponseText().trim().toUpperCase() !== 'ZERAR') {
-    ui.alert('Nada foi apagado.');
-    return;
-  }
+  if (r.getSelectedButton() !== ui.Button.OK || r.getResponseText().trim().toUpperCase() !== 'ZERAR') { ui.alert('Nada foi apagado.'); return; }
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const ss = SpreadsheetApp.getActive();
-    const backup = ss.copy('Backup ' + ss.getName() + ' – ' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy HH:mm'));
-    const resumo = [];
-    ABAS_ZERAR.forEach(k => {
-      const sh = ss.getSheetByName(ABAS[k].nome);
-      if (!sh) return;
-      const n = sh.getLastRow();
-      if (n < 2) { resumo.push(ABAS[k].nome + ': já estava vazia'); return; }
-      if (sh.getMaxRows() <= n) sh.insertRowsAfter(n, 1);   // a planilha não deixa apagar todas as linhas
-      sh.deleteRows(2, n - 1);
-      resumo.push(ABAS[k].nome + ': ' + (n - 1) + ' linha(s) apagada(s)');
-    });
-    SpreadsheetApp.flush();
-    ui.alert('Pronto, dados zerados',
-      resumo.join('\n') + '\n\nCópia de segurança: "' + backup.getName() + '" no seu Drive.\n' + backup.getUrl() +
-      '\n\nNo site, clique em Atualizar (ou recarregue a página).', ui.ButtonSet.OK);
+    const z = zerarAbas(grupos);
+    ui.alert('Pronto, dados zerados', z.resumo.join('\n') + '\n\nCópia de segurança: "' + z.nome + '" no seu Drive.\n' + z.url + '\n\nNo site, clique em Atualizar.', ui.ButtonSet.OK);
   } finally { lock.releaseLock(); }
 }

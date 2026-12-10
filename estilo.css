@@ -297,3 +297,15 @@ body.so-ver #t-receber tr, body.so-ver #t-lanc tr, body.so-ver #t-cats tr { curs
   #t-contas .acoes-movel { display: block; margin-top: 6px; }
   #t-contas .acoes-movel .acoes-ic { justify-content: flex-start; }
 }
+
+/* zerar dados */
+.perigo-card { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.zerar fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 12px; margin: 0 0 14px; display: grid; gap: 8px; }
+.zerar legend { padding: 0 6px; font-size: 13px; color: var(--ink-muted); }
+.zerar .opcao { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.zerar .opcao input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--danger); }
+.zerar .opcao small { color: var(--ink-muted); }
+.zerar .campo { max-width: 320px; margin-bottom: 12px; }
+.btn.perigo-cheio { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.perigo-cheio:disabled { opacity: .45; cursor: not-allowed; }
+.ok-msg { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--brand-soft); font-size: 14px; }

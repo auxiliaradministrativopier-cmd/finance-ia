@@ -12,8 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="estilo.css?v=13">
-  <script src="config.js?v=13"></script>
+  <link rel="stylesheet" href="estilo.css?v=14">
+  <script src="config.js?v=14"></script>
 </head>
 <body>
   <!-- ================= ENTRADA ================= -->
@@ -379,6 +379,23 @@
           <p class="dica">No Android (Chrome): menu ⋮ → Instalar app. No iPhone (Safari): Compartilhar → Adicionar à Tela de Início.</p>
           <p class="muted" id="versao"></p>
         </div>
+        <div class="card so-admin perigo-card" id="card-zerar">
+          <h2>Zerar dados</h2>
+          <p class="dica">Apaga os dados para você começar a cadastrar do zero. Antes de apagar, a planilha faz uma <b>cópia de segurança completa</b> no seu Google Drive. Categorias, seu login, a Equipe e os lembretes <b>não</b> são apagados. Painel, Gastos, DRE e Fluxo de caixa zeram sozinhos, porque vêm dos lançamentos.</p>
+          <form id="form-zerar" class="zerar">
+            <fieldset>
+              <legend>O que apagar</legend>
+              <label class="opcao"><input type="checkbox" name="zerar" value="lancamentos" checked> <span><b>Lançamentos</b> <small id="zq-lancamentos"></small></span></label>
+              <label class="opcao"><input type="checkbox" name="zerar" value="contas" checked> <span><b>Contas a pagar</b> e os pagamentos marcados <small id="zq-contas"></small></span></label>
+              <label class="opcao"><input type="checkbox" name="zerar" value="receber" checked> <span><b>A receber</b> <small id="zq-receber"></small></span></label>
+              <label class="opcao"><input type="checkbox" name="zerar" value="provisionamentos" checked> <span><b>Provisionamentos</b> <small id="zq-provisionamentos"></small></span></label>
+              <label class="opcao"><input type="checkbox" name="zerar" value="dividas"> <span><b>Dívidas</b> <small id="zq-dividas"></small></span></label>
+            </fieldset>
+            <label class="campo">Para confirmar, digite ZERAR<input id="zerar-confirma" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ZERAR"></label>
+            <div class="acoes"><button class="btn perigo-cheio" type="submit" id="zerar-botao" disabled>Zerar os dados marcados</button></div>
+          </form>
+          <p class="ok-msg" id="zerar-ok" hidden></p>
+        </div>
       </section>
     </main>
     </div>
@@ -411,7 +428,7 @@
     </div>
   </div>
 
-  <script src="importar.js?v=13"></script>
-  <script src="app.js?v=13"></script>
+  <script src="importar.js?v=14"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>

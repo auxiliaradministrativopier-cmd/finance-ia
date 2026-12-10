@@ -50,7 +50,7 @@ O seletor **Período**, no topo, vale para Painel, Gastos, DRE, Fluxo e Lançame
 
 ## Zerar os dados (começar do zero)
 
-Na planilha, menu **Gestão Financeira → Zerar dados**. Pede para digitar ZERAR, faz uma cópia de segurança da planilha inteira no Drive e apaga as linhas de Lançamentos, Contas, Pagamentos, Dívidas, A receber e Provisionamentos. Categorias, login, Equipe e lembretes continuam.
+No site, em **Configurações → Zerar dados** (só o administrador): marque o que apagar (Lançamentos, Contas a pagar e pagamentos, A receber, Provisionamentos, Dívidas), digite ZERAR e confirme. Antes de apagar, a planilha faz uma cópia de segurança completa no Drive e o site mostra o link. Categorias, login, Equipe e lembretes continuam. Também existe o menu **Gestão Financeira → Zerar dados** na planilha, que apaga tudo menos as Dívidas.
 
 ## Oferecer para outras pessoas
 

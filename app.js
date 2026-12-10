@@ -427,6 +427,7 @@ function renderTudo() {
   renderPainel(); renderContas(); renderGastos(); renderDre(); renderFluxo(); renderDividas(); renderLancamentos(); renderConfig(); renderProvisao(); renderReceber();
   desenharGraficos();
   renderEquipe(); travarCampos();
+  contarZerar();
 }
 function desenharGraficos() {
   if (!C) return;
@@ -794,6 +795,41 @@ $('eq-copiar').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('eq-gerada-texto').textContent); toast('Copiado.'); } catch (er) { toast('Não deu para copiar. Selecione o texto e copie.', true); }
 });
 $('eq-fechar').addEventListener('click', () => { $('eq-gerada').hidden = true; $('eq-gerada-texto').textContent = ''; });
+
+// ---------------------------------------------------------------- zerar dados
+function contarZerar() {
+  const d = S.dados; if (!d) return;
+  const n = (x) => (x ? '(' + x + ')' : '(vazio)');
+  $('zq-lancamentos').textContent = n(d.lancamentos.length);
+  $('zq-contas').textContent = n(d.contas.length);
+  $('zq-receber').textContent = n((d.receber || []).length);
+  $('zq-provisionamentos').textContent = n((d.provisionamentos || []).length);
+  $('zq-dividas').textContent = n((d.dividas || []).length);
+}
+function liberarZerar() {
+  const marcados = document.querySelectorAll('#form-zerar input[name="zerar"]:checked').length;
+  $('zerar-botao').disabled = !marcados || $('zerar-confirma').value.trim().toUpperCase() !== 'ZERAR';
+}
+$('form-zerar').addEventListener('input', liberarZerar);
+$('form-zerar').addEventListener('change', liberarZerar);
+$('form-zerar').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const grupos = Array.from(document.querySelectorAll('#form-zerar input[name="zerar"]:checked')).map((x) => x.value);
+  const nomes = Array.from(document.querySelectorAll('#form-zerar input[name="zerar"]:checked')).map((x) => x.closest('label').querySelector('b').textContent);
+  if (!grupos.length) return;
+  if (!confirm('Última confirmação: apagar ' + nomes.join(', ') + '?\n\nA planilha faz uma cópia de segurança antes.')) return;
+  $('zerar-ok').hidden = true;
+  try {
+    const r = await acao('zerarDados', { grupos, confirmacao: $('zerar-confirma').value }, 'Dados zerados.');
+    $('zerar-confirma').value = ''; liberarZerar();
+    if (r && r.backup) {
+      $('zerar-ok').innerHTML = 'Pronto. Cópia de segurança: <a href="' + esc(r.backup.url) + '" target="_blank" rel="noopener">' + esc(r.backup.nome) + '</a>' + (r.resumo ? '<br><small>' + r.resumo.map(esc).join(' · ') + '</small>' : '');
+      $('zerar-ok').hidden = false;
+    }
+  } catch (er) {
+    if (/desconhecida/i.test(String(er && er.message))) toast('Para zerar pelo site, atualize o Apps Script da planilha para a versão 1.8.', true);
+  }
+});
 
 // ---------------------------------------------------------------- importar extrato
 const IMP = { itens: [], formato: '' };
